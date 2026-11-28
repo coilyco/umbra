@@ -3476,6 +3476,8 @@ package tokenmint // import "github.com/coilyco/umbra/pkg/tokenmint"
 Package tokenmint resolves a value that has to be MINTED rather than read.
 Every valuesource provider reads a secret that already exists; an OAuth
 client_credentials upstream has none until one is fetched (umbra#310).
+A refresh_token client holds a consented user token in the value registry and
+mints access tokens from it, so only the first consent needs a browser.
 
 CONSTANTS
 
@@ -3485,6 +3487,13 @@ const (
 )
     AuthStyle names how the client authenticates to the token endpoint. Basic is
     the default because RFC 6749 requires a server to support it.
+
+const (
+	GrantClientCredentials = "client_credentials"
+	GrantRefreshToken      = "refresh_token"
+)
+    Grant names the OAuth grant a client mints with. Empty means
+    client_credentials.
 
 
 TYPES
@@ -3496,9 +3505,12 @@ type Client struct {
 	ClientSecret valuesource.Source
 	Scopes       []string
 	AuthStyle    string
+	Grant        string
+	// RefreshToken is read only for GrantRefreshToken, and required there.
+	RefreshToken valuesource.Source
 }
-    Client is one named machine-to-machine OAuth client. The secret is a value
-    SOURCE rather than a string, so policy never carries the credential itself.
+    Client is one named OAuth client. The secret and the refresh token are value
+    SOURCES rather than strings, so policy never carries a credential itself.
 
 type Registry struct {
 	// Has unexported fields.
@@ -3514,6 +3526,10 @@ func New(clients []Client, secrets map[string]valuesource.Provider, httpClient *
 func (r *Registry) Names() []string
     Names lists the registered clients, for a consumer's describe surface.
     It reports names only, never an endpoint or a credential.
+
+func (r *Registry) OnRotate(fn func(client string))
+    OnRotate's hook gets the client NAME when a refresh mint returns a new
+    refresh token, leaving the stored copy stale (docs/value-providers.md).
 
 func (r *Registry) Provider() valuesource.Provider
     Provider is the valuesource.Provider to register as "oauth2". Its address is
