@@ -302,17 +302,15 @@ components:
       $ref: '#/components/schemas/A/additionalProperties'
 `
 
-// TestLoaderPanicBecomesError proves every path that hands spec bytes to the loader
-// returns an error for the mh7x input instead of letting the panic kill the process.
-func TestLoaderPanicBecomesError(t *testing.T) {
+// TestLoaderInputNeverPanics proves every path that hands spec bytes to the loader
+// returns for the mh7x input. kin fixed the panic in v0.145.0, and the recover stays.
+func TestLoaderInputNeverPanics(t *testing.T) {
 	raw := []byte(selfRefAdditionalPropertiesSpec)
 	if _, err := parseOpenAPI3(raw); err == nil {
-		t.Error("parseOpenAPI3: want an error, got nil")
+		t.Error("parseOpenAPI3: want an error for a spec with no paths, got nil")
 	}
 	if _, err := pruneOpenAPI3(raw, &guardfile.Guardfile{}); err == nil {
-		t.Error("pruneOpenAPI3: want an error, got nil")
+		t.Error("pruneOpenAPI3: want an error for a spec with no paths, got nil")
 	}
-	if is3, ok := sniffOpenAPI3(raw); is3 || ok {
-		t.Errorf("sniffOpenAPI3 = (%v, %v), want (false, false)", is3, ok)
-	}
+	sniffOpenAPI3(raw) // reaching the next line is the assertion
 }
