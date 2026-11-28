@@ -40,3 +40,5 @@ One generic action backs every verb: positional path params, typed query and bod
 ## Spec durability
 
 Proven across Forgejo (Swagger 2.0 JSON), Trello (OpenAPI 3.0 JSON, `in:query` mutation fields), and Tailscale (OpenAPI 3.1 YAML, `$ref` path params). `Prune` has a path per version, reducing a document to the granted ops plus the transitive closure of the components they reach.
+
+**Spec locks.** The OpenAPI 3.x prune reads the document as authored, not kin-openapi's resolved model, since kin v0.143 and later apply a `$ref`'s sibling overrides onto the shared target and cross text between operations (COI-3137). It then writes the lock in the form every existing lock already holds. A `$ref` object keeps only its `$ref`, which is OpenAPI 3.0's rule. Keywords at their OpenAPI default go: an empty `description` or `summary`, `minLength` 0, `required` or `deprecated` false, a null `example` or `default`, and empty `tags`. An empty `security` stays, because it means no auth. `TestPruneMatchesTheKinV0142Locks` holds every operation of the Trello and Tailscale fixtures to the bytes kin v0.142.0 produced.
