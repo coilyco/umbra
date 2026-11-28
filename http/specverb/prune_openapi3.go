@@ -6,8 +6,12 @@ package specverb
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/coilyco/umbra/http/guardfile"
 )
@@ -27,18 +31,13 @@ func pruneOpenAPI3(spec []byte, gf *guardfile.Guardfile) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc, err := loadOpenAPI3(spec)
+	// The authored document, not kin's resolved model: from v0.143 kin applies a
+	// $ref's sibling overrides onto the shared target, crossing text between ops.
+	root, err := decodeAuthored(spec)
 	if err != nil {
-		return nil, fmt.Errorf("specverb: prune: load openapi 3.x: %w", err)
+		return nil, fmt.Errorf("specverb: prune: %w", err)
 	}
-	full, err := doc.MarshalJSON()
-	if err != nil {
-		return nil, fmt.Errorf("specverb: prune: marshal full doc: %w", err)
-	}
-	var root map[string]any
-	if err := json.Unmarshal(full, &root); err != nil {
-		return nil, fmt.Errorf("specverb: prune: re-read doc json: %w", err)
-	}
+	lockForm(root)
 	rawPaths, _ := root["paths"].(map[string]any)
 
 	newPaths := map[string]any{}
@@ -71,6 +70,120 @@ func pruneOpenAPI3(spec []byte, gf *guardfile.Guardfile) ([]byte, error) {
 		return nil, fmt.Errorf("specverb: prune: marshal pruned spec: %w", err)
 	}
 	return append(out, '\n'), nil
+}
+
+// decodeAuthored reads a JSON or YAML document as written into plain JSON values,
+// numbers as float64 either way, so both formats prune to the same bytes.
+func decodeAuthored(spec []byte) (map[string]any, error) {
+	var root map[string]any
+	if json.Valid(spec) {
+		if err := json.Unmarshal(spec, &root); err != nil {
+			return nil, fmt.Errorf("decode json: %w", err)
+		}
+		return root, nil
+	}
+	var node any
+	if err := yaml.Unmarshal(spec, &node); err != nil {
+		return nil, fmt.Errorf("decode yaml: %w", err)
+	}
+	plain, err := jsonValue(node)
+	if err != nil {
+		return nil, err
+	}
+	encoded, err := json.Marshal(plain)
+	if err != nil {
+		return nil, fmt.Errorf("encode yaml as json: %w", err)
+	}
+	if err := json.Unmarshal(encoded, &root); err != nil {
+		return nil, fmt.Errorf("document root is not an object: %w", err)
+	}
+	return root, nil
+}
+
+// jsonValue converts a decoded YAML value to one encoding/json accepts, refusing
+// what JSON cannot carry rather than guessing at it.
+func jsonValue(v any) (any, error) {
+	switch t := v.(type) {
+	case map[string]any:
+		return jsonMap(t)
+	case map[any]any:
+		keyed := make(map[string]any, len(t))
+		for k, val := range t {
+			keyed[fmt.Sprint(k)] = val
+		}
+		return jsonMap(keyed)
+	case []any:
+		return jsonList(t)
+	case time.Time:
+		return t.Format(time.RFC3339Nano), nil
+	case float64:
+		if math.IsNaN(t) || math.IsInf(t, 0) {
+			return nil, fmt.Errorf("yaml value %v has no JSON form", t)
+		}
+		return t, nil
+	default:
+		return t, nil
+	}
+}
+
+func jsonMap(m map[string]any) (any, error) {
+	out := make(map[string]any, len(m))
+	for k, val := range m {
+		conv, err := jsonValue(val)
+		if err != nil {
+			return nil, err
+		}
+		out[k] = conv
+	}
+	return out, nil
+}
+
+func jsonList(list []any) (any, error) {
+	out := make([]any, len(list))
+	for i, val := range list {
+		conv, err := jsonValue(val)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = conv
+	}
+	return out, nil
+}
+
+// lockDefaultZero lists keywords whose zero value is OpenAPI's own default, so
+// dropping one changes no meaning. See docs/specverb.md, "Spec locks".
+var lockDefaultZero = map[string]any{
+	"description": "", "summary": "", "minLength": float64(0),
+	"required": false, "deprecated": false, "example": nil, "default": nil,
+}
+
+// lockForm rewrites a decoded document in place to the form every existing lock
+// holds: a $ref object keeps only its $ref, and default-valued keywords go.
+func lockForm(v any) {
+	switch t := v.(type) {
+	case map[string]any:
+		if ref, ok := t["$ref"]; ok {
+			clear(t)
+			t["$ref"] = ref
+			return
+		}
+		for k, val := range t {
+			if zero, ok := lockDefaultZero[k]; ok && val == zero {
+				delete(t, k)
+				continue
+			}
+			// Only tags: an empty `security` list means "no auth", so it stays.
+			if list, ok := val.([]any); ok && k == "tags" && len(list) == 0 {
+				delete(t, k)
+				continue
+			}
+			lockForm(val)
+		}
+	case []any:
+		for _, e := range t {
+			lockForm(e)
+		}
+	}
 }
 
 // closeComponents returns the transitive closure of seed component refs over the
