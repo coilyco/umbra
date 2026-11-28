@@ -1,6 +1,8 @@
 // Package tokenmint resolves a value that has to be MINTED rather than read.
 // Every valuesource provider reads a secret that already exists; an OAuth
-// client_credentials upstream has none until one is fetched (umbra#310).
+// client_credentials upstream has none until one is fetched (umbra#310). A
+// refresh_token client holds a consented user token in the value registry and
+// mints access tokens from it, so only the first consent needs a browser.
 package tokenmint
 
 import (
@@ -24,8 +26,14 @@ const (
 	AuthStylePost  = "post"
 )
 
-// Client is one named machine-to-machine OAuth client. The secret is a value
-// SOURCE rather than a string, so policy never carries the credential itself.
+// Grant names the OAuth grant a client mints with. Empty means client_credentials.
+const (
+	GrantClientCredentials = "client_credentials"
+	GrantRefreshToken      = "refresh_token"
+)
+
+// Client is one named OAuth client. The secret and the refresh token are value
+// SOURCES rather than strings, so policy never carries a credential itself.
 type Client struct {
 	Name         string
 	TokenURL     string
@@ -33,6 +41,9 @@ type Client struct {
 	ClientSecret valuesource.Source
 	Scopes       []string
 	AuthStyle    string
+	Grant        string
+	// RefreshToken is read only for GrantRefreshToken, and required there.
+	RefreshToken valuesource.Source
 }
 
 // Registry mints and caches access tokens for the clients it was built with.
@@ -44,15 +55,17 @@ type Registry struct {
 	secrets map[string]valuesource.Provider
 	client  *http.Client
 
-	mu     sync.Mutex
-	minted map[string]*mintedSource
+	mu       sync.Mutex
+	minted   map[string]*mintedSource
+	onRotate func(client string)
 }
 
-// mintedSource is one client's live token source plus the secret it was built
-// with, so a rotation is noticed rather than served from a stale source.
+// mintedSource is one client's live token source plus the stored credentials it
+// was built with, so a rotation is noticed rather than served from a stale source.
 type mintedSource struct {
-	secret string
-	source oauth2.TokenSource
+	secret  string
+	refresh string
+	source  oauth2.TokenSource
 }
 
 // New builds a Registry over the consumer's base value providers. A client with
@@ -89,7 +102,28 @@ func validateClient(c Client) error {
 	case c.AuthStyle != "" && c.AuthStyle != AuthStyleBasic && c.AuthStyle != AuthStylePost:
 		return fmt.Errorf("tokenmint: client %q auth style %q is not %s or %s", c.Name, c.AuthStyle, AuthStyleBasic, AuthStylePost)
 	}
+	return validateGrant(c)
+}
+
+func validateGrant(c Client) error {
+	switch {
+	case c.Grant != "" && c.Grant != GrantClientCredentials && c.Grant != GrantRefreshToken:
+		return fmt.Errorf("tokenmint: client %q grant %q is not %s or %s", c.Name, c.Grant, GrantClientCredentials, GrantRefreshToken)
+	case c.Grant == GrantRefreshToken && c.RefreshToken.Provider == "":
+		return fmt.Errorf("tokenmint: client %q uses %s and needs a refresh-token value source", c.Name, GrantRefreshToken)
+	case c.Grant != GrantRefreshToken && c.RefreshToken.Provider != "":
+		// A refresh token beside client_credentials would be silently ignored.
+		return fmt.Errorf("tokenmint: client %q sets a refresh token but its grant is not %s", c.Name, GrantRefreshToken)
+	}
 	return nil
+}
+
+// OnRotate's hook gets the client NAME when a refresh mint returns a new
+// refresh token, leaving the stored copy stale (docs/value-providers.md).
+func (r *Registry) OnRotate(fn func(client string)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.onRotate = fn
 }
 
 // Provider is the valuesource.Provider to register as "oauth2". Its address is
@@ -124,7 +158,17 @@ func (r *Registry) token(ctx context.Context, name string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("tokenmint: client %q secret: %w", name, err)
 	}
-	source := r.sourceFor(ctx, client, secret)
+	var refresh string
+	if client.Grant == GrantRefreshToken {
+		// Per call as well, so a re-consent lands without a restart.
+		if refresh, err = valuesource.Resolve(ctx, r.secrets, client.RefreshToken.Provider, client.RefreshToken.Address); err != nil {
+			return "", fmt.Errorf("tokenmint: client %q refresh token: %w", name, err)
+		}
+		if refresh == "" {
+			return "", fmt.Errorf("tokenmint: client %q has an empty stored refresh token", name)
+		}
+	}
+	source := r.sourceFor(ctx, client, secret, refresh)
 	token, err := source.Token()
 	if err != nil {
 		// Names the endpoint, never the credential: an operator needs to know
@@ -139,24 +183,64 @@ func (r *Registry) token(ctx context.Context, name string) (string, error) {
 
 // sourceFor returns the cached token source, rebuilding it on a rotated
 // secret. The lock is held across the build so first calls do not stampede.
-func (r *Registry) sourceFor(ctx context.Context, client Client, secret string) oauth2.TokenSource {
+func (r *Registry) sourceFor(ctx context.Context, client Client, secret, refresh string) oauth2.TokenSource {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if cached, ok := r.minted[client.Name]; ok && cached.secret == secret {
+	if cached, ok := r.minted[client.Name]; ok && cached.secret == secret && cached.refresh == refresh {
 		return cached.source
 	}
-	cfg := clientcredentials.Config{
-		ClientID:     client.ClientID,
-		ClientSecret: secret,
-		TokenURL:     client.TokenURL,
-		Scopes:       client.Scopes,
-		AuthStyle:    authStyle(client.AuthStyle),
-	}
-	// TokenSource wraps ReuseTokenSource, so caching, expiry skew, and
+	// Both TokenSources wrap ReuseTokenSource, so caching, expiry skew, and
 	// serialized renewal are the library's rather than a mutex here.
-	source := cfg.TokenSource(r.mintContext(ctx))
-	r.minted[client.Name] = &mintedSource{secret: secret, source: source}
+	var source oauth2.TokenSource
+	if client.Grant == GrantRefreshToken {
+		cfg := oauth2.Config{
+			ClientID:     client.ClientID,
+			ClientSecret: secret,
+			Endpoint:     oauth2.Endpoint{TokenURL: client.TokenURL, AuthStyle: authStyle(client.AuthStyle)},
+			Scopes:       client.Scopes,
+		}
+		// The library carries a rotated refresh token forward in memory, and
+		// keeps the old one when the server returns none (RFC 6749 6).
+		inner := cfg.TokenSource(r.mintContext(ctx), &oauth2.Token{RefreshToken: refresh})
+		source = &rotationWatch{inner: inner, client: client.Name, current: refresh, onRotate: r.onRotate}
+	} else {
+		cfg := clientcredentials.Config{
+			ClientID:     client.ClientID,
+			ClientSecret: secret,
+			TokenURL:     client.TokenURL,
+			Scopes:       client.Scopes,
+			AuthStyle:    authStyle(client.AuthStyle),
+		}
+		source = cfg.TokenSource(r.mintContext(ctx))
+	}
+	r.minted[client.Name] = &mintedSource{secret: secret, refresh: refresh, source: source}
 	return source
+}
+
+// rotationWatch reports, by client name only, each time the server hands back
+// a refresh token other than the one in use.
+type rotationWatch struct {
+	inner    oauth2.TokenSource
+	client   string
+	onRotate func(client string)
+
+	mu      sync.Mutex
+	current string
+}
+
+func (w *rotationWatch) Token() (*oauth2.Token, error) {
+	tok, err := w.inner.Token()
+	if err != nil || tok.RefreshToken == "" {
+		return tok, err
+	}
+	w.mu.Lock()
+	rotated := tok.RefreshToken != w.current
+	w.current = tok.RefreshToken
+	w.mu.Unlock()
+	if rotated && w.onRotate != nil {
+		w.onRotate(w.client)
+	}
+	return tok, nil
 }
 
 // mintContext carries the consumer's HTTP client into the mint, so a token

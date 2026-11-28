@@ -314,3 +314,256 @@ func TestAnUnreadableSecretIsAnError(t *testing.T) {
 		t.Errorf("a mint was attempted with no secret")
 	}
 }
+
+// refreshServer answers the refresh_token grant. rotate makes every response
+// carry a new refresh token, the way a rotating provider does.
+type refreshServer struct {
+	*httptest.Server
+	mints  atomic.Int64
+	rotate atomic.Bool
+	mu     sync.Mutex
+	forms  []map[string][]string
+}
+
+func newRefreshServer(t *testing.T, expiresIn int) *refreshServer {
+	t.Helper()
+	rs := &refreshServer{}
+	rs.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		rs.mu.Lock()
+		rs.forms = append(rs.forms, r.Form)
+		rs.mu.Unlock()
+		n := rs.mints.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		if r.Form.Get("refresh_token") == "revoked" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+			return
+		}
+		rotated := ""
+		if rs.rotate.Load() {
+			rotated = fmt.Sprintf(`,"refresh_token":"rotated-%d"`, n)
+		}
+		fmt.Fprintf(w, `{"access_token":"access-%d","token_type":"Bearer","expires_in":%d%s}`, n, expiresIn, rotated)
+	}))
+	t.Cleanup(rs.Close)
+	return rs
+}
+
+func (rs *refreshServer) sent(i int) map[string][]string {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	return rs.forms[i]
+}
+
+// refreshHolder holds the client secret and the stored refresh token under two
+// addresses of one provider, the way SSM would.
+type refreshHolder struct {
+	mu      sync.Mutex
+	secret  string
+	refresh string
+}
+
+func (h *refreshHolder) providers() map[string]valuesource.Provider {
+	return valuesource.Merge(map[string]valuesource.Provider{
+		"vault": func(_ context.Context, addr string) (string, error) {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if addr == "/oauth/refresh" {
+				return h.refresh, nil
+			}
+			return h.secret, nil
+		},
+	})
+}
+
+func (h *refreshHolder) setRefresh(v string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.refresh = v
+}
+
+func refreshClient(url string) tokenmint.Client {
+	return tokenmint.Client{
+		Name:         "spotify",
+		TokenURL:     url,
+		ClientID:     "client-id",
+		ClientSecret: valuesource.Source{Provider: "vault", Address: "/oauth/secret"},
+		Scopes:       []string{"user-read-recently-played"},
+		Grant:        tokenmint.GrantRefreshToken,
+		RefreshToken: valuesource.Source{Provider: "vault", Address: "/oauth/refresh"},
+	}
+}
+
+func newRefreshRegistry(t *testing.T, rs *refreshServer, h *refreshHolder) *tokenmint.Registry {
+	t.Helper()
+	reg, err := tokenmint.New([]tokenmint.Client{refreshClient(rs.URL)}, h.providers(), rs.Client())
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return reg
+}
+
+// The ask (COI-3887): a consented user token in the registry mints access
+// tokens with grant_type=refresh_token, the client authenticating as usual.
+func TestRefreshGrantMintsFromTheStoredRefreshToken(t *testing.T) {
+	rs := newRefreshServer(t, 3600)
+	reg := newRefreshRegistry(t, rs, &refreshHolder{secret: "s3cret", refresh: "stored-refresh"})
+
+	got, err := reg.Provider()(context.Background(), "spotify")
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if got != "access-1" {
+		t.Fatalf("token = %q", got)
+	}
+	form := rs.sent(0)
+	if g := form["grant_type"]; len(g) != 1 || g[0] != "refresh_token" {
+		t.Errorf("grant_type = %v", g)
+	}
+	if rt := form["refresh_token"]; len(rt) != 1 || rt[0] != "stored-refresh" {
+		t.Errorf("refresh_token = %v", rt)
+	}
+	if _, err := reg.Provider()(context.Background(), "spotify"); err != nil {
+		t.Fatalf("second resolve: %v", err)
+	}
+	if n := rs.mints.Load(); n != 1 {
+		t.Fatalf("token endpoint hit %d times inside the lifetime, want 1", n)
+	}
+}
+
+// A server that returns no new refresh token leaves the stored one in use, and
+// the rotation hook stays quiet.
+func TestRefreshWithoutRotationKeepsTheStoredToken(t *testing.T) {
+	rs := newRefreshServer(t, 1)
+	reg := newRefreshRegistry(t, rs, &refreshHolder{secret: "s3cret", refresh: "stored-refresh"})
+	var rotations atomic.Int64
+	reg.OnRotate(func(string) { rotations.Add(1) })
+
+	for range 2 {
+		if _, err := reg.Provider()(context.Background(), "spotify"); err != nil {
+			t.Fatalf("resolve: %v", err)
+		}
+	}
+	if rt := rs.sent(1)["refresh_token"]; len(rt) != 1 || rt[0] != "stored-refresh" {
+		t.Errorf("second mint sent refresh_token %v, want the stored one", rt)
+	}
+	if n := rotations.Load(); n != 0 {
+		t.Fatalf("rotation hook fired %d times with no rotation", n)
+	}
+}
+
+// A rotating server's new token is used for the next mint, and the hook names
+// the client so the stale stored copy is reported rather than found at restart.
+func TestARotatedRefreshTokenIsUsedAndReported(t *testing.T) {
+	rs := newRefreshServer(t, 1)
+	rs.rotate.Store(true)
+	reg := newRefreshRegistry(t, rs, &refreshHolder{secret: "s3cret", refresh: "stored-refresh"})
+	var mu sync.Mutex
+	var named []string
+	reg.OnRotate(func(client string) {
+		mu.Lock()
+		defer mu.Unlock()
+		named = append(named, client)
+	})
+
+	for range 2 {
+		if _, err := reg.Provider()(context.Background(), "spotify"); err != nil {
+			t.Fatalf("resolve: %v", err)
+		}
+	}
+	if rt := rs.sent(1)["refresh_token"]; len(rt) != 1 || rt[0] != "rotated-1" {
+		t.Errorf("second mint sent refresh_token %v, want the rotated one", rt)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(named) != 2 || named[0] != "spotify" {
+		t.Fatalf("rotation hook calls = %v, want spotify twice", named)
+	}
+}
+
+// A revoked refresh token fails closed, naming the client and the endpoint and
+// never the token.
+func TestARevokedRefreshTokenFailsClosedWithoutLeakingIt(t *testing.T) {
+	rs := newRefreshServer(t, 3600)
+	reg := newRefreshRegistry(t, rs, &refreshHolder{secret: "s3cret", refresh: "revoked"})
+
+	_, err := reg.Provider()(context.Background(), "spotify")
+	if err == nil {
+		t.Fatalf("a revoked refresh token returned success")
+	}
+	for _, want := range []string{`"spotify"`, rs.URL, "invalid_grant"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want it to contain %s", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "s3cret") {
+		t.Fatalf("the client secret reached the error: %q", err)
+	}
+}
+
+// A re-consent lands in the store and takes effect without a restart.
+func TestAReconsentedRefreshTokenTakesEffectWithoutARestart(t *testing.T) {
+	rs := newRefreshServer(t, 3600)
+	h := &refreshHolder{secret: "s3cret", refresh: "first-consent"}
+	reg := newRefreshRegistry(t, rs, h)
+	if _, err := reg.Provider()(context.Background(), "spotify"); err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	h.setRefresh("second-consent")
+	if _, err := reg.Provider()(context.Background(), "spotify"); err != nil {
+		t.Fatalf("resolve after re-consent: %v", err)
+	}
+	if rt := rs.sent(1)["refresh_token"]; len(rt) != 1 || rt[0] != "second-consent" {
+		t.Fatalf("mint after re-consent sent %v", rt)
+	}
+}
+
+// Concurrent first calls on a refresh client do not stampede the endpoint.
+func TestRefreshGrantDoesNotStampede(t *testing.T) {
+	rs := newRefreshServer(t, 3600)
+	reg := newRefreshRegistry(t, rs, &refreshHolder{secret: "s3cret", refresh: "stored-refresh"})
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := reg.Provider()(context.Background(), "spotify"); err != nil {
+				t.Errorf("resolve: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := rs.mints.Load(); n != 1 {
+		t.Fatalf("token endpoint hit %d times under 20 concurrent calls, want 1", n)
+	}
+}
+
+// An empty stored refresh token is an error at call time, not an anonymous mint.
+func TestAnEmptyStoredRefreshTokenIsAnError(t *testing.T) {
+	rs := newRefreshServer(t, 3600)
+	reg := newRefreshRegistry(t, rs, &refreshHolder{secret: "s3cret"})
+	if _, err := reg.Provider()(context.Background(), "spotify"); err == nil {
+		t.Fatalf("an empty refresh token minted")
+	}
+	if n := rs.mints.Load(); n != 0 {
+		t.Fatalf("token endpoint hit %d times for an empty refresh token", n)
+	}
+}
+
+// The grant fields fail closed in New: an unknown grant, a refresh grant with
+// no token source, and a token source that client_credentials would ignore.
+func TestNewFailsClosedOnAMisdeclaredGrant(t *testing.T) {
+	base := refreshClient("https://auth.example/token")
+	noToken := base
+	noToken.RefreshToken = valuesource.Source{}
+	stray := base
+	stray.Grant = ""
+	unknown := base
+	unknown.Grant = "password"
+	for name, c := range map[string]tokenmint.Client{"no token": noToken, "stray token": stray, "unknown grant": unknown} {
+		if _, err := tokenmint.New([]tokenmint.Client{c}, nil, nil); err == nil {
+			t.Errorf("%s: New accepted it", name)
+		}
+	}
+}
