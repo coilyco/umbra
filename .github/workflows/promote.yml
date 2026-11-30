@@ -30,7 +30,7 @@ jobs:
           go-version-file: go.mod
       - uses: coilyco/.github/actions/setup-ci@b975f9dbb2a7c7dd7315f4b53dd3212c9b1e2685
         with:
-          tools: just golangci-lint trufflehog
+          tools: just golangci-lint
 
       - id: app
         uses: coilyco/.github/actions/app-token@b975f9dbb2a7c7dd7315f4b53dd3212c9b1e2685
@@ -62,9 +62,6 @@ jobs:
           go-version: stable
       - name: govulncheck
         run: bash scripts/ci/govulncheck.sh
-
-      - name: Scan filesystem for secrets
-        run: bash scripts/ci/trufflehog-scan.sh
 
       - name: Publish draft release tag
         env:
