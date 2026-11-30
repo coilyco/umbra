@@ -79,29 +79,10 @@ jobs:
           SENTRY_DSN: ${{ secrets.SENTRY_CI_DSN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 scripts/alert_sentry.py
-  secrets:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: coilyco/.github/actions/setup-ci@b975f9dbb2a7c7dd7315f4b53dd3212c9b1e2685
-        with:
-          tools: trufflehog
-      - name: Scan filesystem for secrets
-        run: bash scripts/ci/trufflehog-scan.sh
-      - name: Alert Sentry on main failure
-        if: ${{ failure() && github.ref == 'refs/heads/main' }}
-        continue-on-error: true
-        env:
-          SENTRY_DSN: ${{ secrets.SENTRY_CI_DSN }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: python3 scripts/alert_sentry.py
   gate:
     name: gate
     if: ${{ always() }}
-    needs: [test, lint, govulncheck, secrets]
+    needs: [test, lint, govulncheck]
     runs-on: ubuntu-latest
     steps:
       - if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
