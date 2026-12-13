@@ -567,3 +567,45 @@ func TestNewFailsClosedOnAMisdeclaredGrant(t *testing.T) {
 		}
 	}
 }
+
+func TestAClientIDSourceIsReadPerCall(t *testing.T) {
+	ts := newTokenServer(t, 3600)
+	values := map[string]string{"id": "first-id", "secret": "s"}
+	reg, err := tokenmint.New([]tokenmint.Client{{
+		Name:           "a",
+		TokenURL:       ts.URL,
+		ClientIDSource: valuesource.Source{Provider: "map", Address: "id"},
+		ClientSecret:   valuesource.Source{Provider: "map", Address: "secret"},
+		AuthStyle:      tokenmint.AuthStylePost,
+	}}, map[string]valuesource.Provider{"map": func(_ context.Context, k string) (string, error) { return values[k], nil }}, ts.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mint := reg.Provider()
+	for _, want := range []string{"first-id", "second-id"} {
+		values["id"] = want
+		if _, err := mint(context.Background(), "a"); err != nil {
+			t.Fatal(err)
+		}
+		if got := ts.form()["client_id"]; len(got) != 1 || got[0] != want {
+			t.Fatalf("client_id sent = %v, want %q", got, want)
+		}
+	}
+	values["id"] = ""
+	if _, err := mint(context.Background(), "a"); err == nil || !strings.Contains(err.Error(), "empty client id") {
+		t.Fatalf("an empty id source must fail closed, got %v", err)
+	}
+}
+
+func TestNewRefusesBothAClientIDAndASource(t *testing.T) {
+	_, err := tokenmint.New([]tokenmint.Client{{
+		Name:           "a",
+		TokenURL:       "https://a/t",
+		ClientID:       "x",
+		ClientIDSource: valuesource.Source{Provider: "env", Address: "ID"},
+		ClientSecret:   valuesource.Source{Provider: "env", Address: "S"},
+	}}, valuesource.Builtins(), nil)
+	if err == nil || !strings.Contains(err.Error(), "both") {
+		t.Fatalf("want a both-set refusal, got %v", err)
+	}
+}

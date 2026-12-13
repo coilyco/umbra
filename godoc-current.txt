@@ -3499,13 +3499,16 @@ const (
 TYPES
 
 type Client struct {
-	Name         string
-	TokenURL     string
-	ClientID     string
-	ClientSecret valuesource.Source
-	Scopes       []string
-	AuthStyle    string
-	Grant        string
+	Name     string
+	TokenURL string
+	// ClientID or ClientIDSource, never both. A source is for a consumer whose
+	// policy file may not carry the id itself.
+	ClientID       string
+	ClientIDSource valuesource.Source
+	ClientSecret   valuesource.Source
+	Scopes         []string
+	AuthStyle      string
+	Grant          string
 	// RefreshToken is read only for GrantRefreshToken, and required there.
 	RefreshToken valuesource.Source
 }
