@@ -35,13 +35,16 @@ const (
 // Client is one named OAuth client. The secret and the refresh token are value
 // SOURCES rather than strings, so policy never carries a credential itself.
 type Client struct {
-	Name         string
-	TokenURL     string
-	ClientID     string
-	ClientSecret valuesource.Source
-	Scopes       []string
-	AuthStyle    string
-	Grant        string
+	Name     string
+	TokenURL string
+	// ClientID or ClientIDSource, never both. A source is for a consumer whose
+	// policy file may not carry the id itself.
+	ClientID       string
+	ClientIDSource valuesource.Source
+	ClientSecret   valuesource.Source
+	Scopes         []string
+	AuthStyle      string
+	Grant          string
 	// RefreshToken is read only for GrantRefreshToken, and required there.
 	RefreshToken valuesource.Source
 }
@@ -63,6 +66,7 @@ type Registry struct {
 // mintedSource is one client's live token source plus the stored credentials it
 // was built with, so a rotation is noticed rather than served from a stale source.
 type mintedSource struct {
+	id      string
 	secret  string
 	refresh string
 	source  oauth2.TokenSource
@@ -95,8 +99,10 @@ func validateClient(c Client) error {
 		return fmt.Errorf("tokenmint: client needs a name")
 	case c.TokenURL == "":
 		return fmt.Errorf("tokenmint: client %q needs a token URL", c.Name)
-	case c.ClientID == "":
+	case c.ClientID == "" && c.ClientIDSource.Provider == "":
 		return fmt.Errorf("tokenmint: client %q needs a client id", c.Name)
+	case c.ClientID != "" && c.ClientIDSource.Provider != "":
+		return fmt.Errorf("tokenmint: client %q sets both a client id and a client-id value source", c.Name)
 	case c.ClientSecret.Provider == "":
 		return fmt.Errorf("tokenmint: client %q needs a client-secret value source", c.Name)
 	case c.AuthStyle != "" && c.AuthStyle != AuthStyleBasic && c.AuthStyle != AuthStylePost:
@@ -152,8 +158,12 @@ func (r *Registry) token(ctx context.Context, name string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("tokenmint: no oauth2 client named %q (registered: %s)", name, strings.Join(r.Names(), ", "))
 	}
-	// Resolved on every call, so a rotated secret takes effect without a
+	// Resolved on every call, so a rotated id or secret takes effect without a
 	// restart. The resolve is a map read or a file read, not a network call.
+	id, err := r.clientID(ctx, client)
+	if err != nil {
+		return "", err
+	}
 	secret, err := valuesource.Resolve(ctx, r.secrets, client.ClientSecret.Provider, client.ClientSecret.Address)
 	if err != nil {
 		return "", fmt.Errorf("tokenmint: client %q secret: %w", name, err)
@@ -168,6 +178,7 @@ func (r *Registry) token(ctx context.Context, name string) (string, error) {
 			return "", fmt.Errorf("tokenmint: client %q has an empty stored refresh token", name)
 		}
 	}
+	client.ClientID = id
 	source := r.sourceFor(ctx, client, secret, refresh)
 	token, err := source.Token()
 	if err != nil {
@@ -181,12 +192,26 @@ func (r *Registry) token(ctx context.Context, name string) (string, error) {
 	return token.AccessToken, nil
 }
 
+func (r *Registry) clientID(ctx context.Context, client Client) (string, error) {
+	if client.ClientIDSource.Provider == "" {
+		return client.ClientID, nil
+	}
+	id, err := valuesource.Resolve(ctx, r.secrets, client.ClientIDSource.Provider, client.ClientIDSource.Address)
+	if err != nil {
+		return "", fmt.Errorf("tokenmint: client %q client id: %w", client.Name, err)
+	}
+	if id == "" {
+		return "", fmt.Errorf("tokenmint: client %q has an empty client id", client.Name)
+	}
+	return id, nil
+}
+
 // sourceFor returns the cached token source, rebuilding it on a rotated
-// secret. The lock is held across the build so first calls do not stampede.
+// id or secret. The lock is held across the build so first calls do not stampede.
 func (r *Registry) sourceFor(ctx context.Context, client Client, secret, refresh string) oauth2.TokenSource {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if cached, ok := r.minted[client.Name]; ok && cached.secret == secret && cached.refresh == refresh {
+	if cached, ok := r.minted[client.Name]; ok && cached.id == client.ClientID && cached.secret == secret && cached.refresh == refresh {
 		return cached.source
 	}
 	// Both TokenSources wrap ReuseTokenSource, so caching, expiry skew, and
@@ -213,7 +238,7 @@ func (r *Registry) sourceFor(ctx context.Context, client Client, secret, refresh
 		}
 		source = cfg.TokenSource(r.mintContext(ctx))
 	}
-	r.minted[client.Name] = &mintedSource{secret: secret, refresh: refresh, source: source}
+	r.minted[client.Name] = &mintedSource{id: client.ClientID, secret: secret, refresh: refresh, source: source}
 	return source
 }
 
