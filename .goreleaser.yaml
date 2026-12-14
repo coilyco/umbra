@@ -1,0 +1,32 @@
+# docs/release-pipeline.md. Asset names are a contract: consumers fetch them by URL.
+# The cask stays unpublished until cutover: the fleet installs Formula/umbra.rb.
+version: 2
+project_name: umbra
+
+builds:
+  - main: ./cmd/umbra
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/coilyco/umbra/http/umbra.buildVersion={{ .Tag }}
+
+archives:
+  - formats: [binary]
+    name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"
+
+checksum:
+  name_template: SHA256SUMS
+
+release:
+  prerelease: auto
+
+git:
+  ignore_tags: ["draft-*"]
+
+homebrew_casks:
+  - repository: {owner: coilyco, name: homebrew-tap}
+    homepage: https://github.com/coilyco/umbra
+    description: Generate guarded CLIs from KDL policy and committed API locks
+    skip_upload: true
