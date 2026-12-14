@@ -13,7 +13,7 @@ The engine carries no upstream knowledge, so one drives every spec.
 `guardfile.Parse` turns a KDL Guardfile into a typed model of group, auth, grants, restrictions, and actions. The grant's verb+resource **are** the CLI leaf and group:
 
 ```kdl
-wrap ward ops forgejo {
+wrap example ops forgejo {
     spec forgejo.swagger.v1.json
     base-url "forgejo.example/api/v1"
     auth header-token { header Authorization; prefix "token "; value ssm "/forgejo/api-token" }

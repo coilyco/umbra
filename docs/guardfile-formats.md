@@ -32,7 +32,7 @@ Any node the schema has no key for goes through `kdl`, a string of KDL placed at
 
 ```yaml
 wrap:
-  command: [ward-kdl, ops, aws]
+  command: [example, ops, aws]
   kdl: exec aws
   can:
     - verb: run

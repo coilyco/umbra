@@ -18,7 +18,7 @@ Inventory: [`docs/FEATURES.md`](docs/FEATURES.md). Walkthroughs: [`guides/`](gui
 
 Every package here must be importable from a different binary without consumer-specific types or defaults leaking in. If a helper needs a consumer-shaped argument, define the type in umbra and have the consumer adapt to it, not the other way around.
 
-**Two front doors, and nothing else.** Every package must be reached through `umbra` (the driver and the binaries it generates) or through `beaver`. A package no front door reaches does not belong here, whoever else imports it. ward was a third door and is deprecated: what only ward needed was removed rather than kept.
+**Two front doors, and nothing else.** Every package must be reached through `umbra` (the driver and the binaries it generates) or through `beaver`. A package no front door reaches does not belong here, whoever else imports it. ward was a third door and is retired: what only ward needed was removed rather than kept.
 
 ## Commands
 
@@ -31,7 +31,7 @@ Run the dev verbs through `just`, not bare go. umbra is deliberately unguarded: 
 - `just tidy` - `go mod tidy`.
 - `just cover` - tests with a coverage profile.
 
-umbra declares no dev verbs: its justfile is the dev surface, [`.ward/ward.yaml`](.ward/ward.yaml) the catalog.
+umbra's justfile is its dev surface.
 
 ## Validation
 
@@ -56,7 +56,7 @@ from commit messages. Releases attach the `umbra` binary matrix, `SHA256SUMS`,
 a Homebrew formula, and a Scoop manifest, then update the shared tap and bucket.
 Full flow in [docs/release-pipeline.md](docs/release-pipeline.md).
 
-umbra is the base of the umbra / ward stack, so it never reaches up into
+umbra is the base library, so it never reaches up into
 consumers. Downstream bumps are the consumers' job. The Go module path is
 `github.com/coilyco/umbra`. Consumers pin a version in `go.mod`.
 

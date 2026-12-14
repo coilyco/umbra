@@ -1,5 +1,5 @@
 # umbra is deliberately unguarded: it is the umbra framework itself,
-# not a consumer of it. It carries no .ward catalog config and does not
+# not a consumer of it. It carries no catalog config and does not
 # route dev verbs through a guard (dev verbs are plain `just`). Disable the
 # catalog hooks that require a catalog config. See the umbra
 # unguarding decision (structural validation of the consumer flow).

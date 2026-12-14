@@ -38,7 +38,7 @@ Inventory of umbra today, grouped by **guarded surface** over a shared `pkg/`. S
 
 Every package above is reached through **umbra** (the driver and the binaries it generates) or through **beaver** (`mcp-beaver`, which imports `guardfile`, `opcore`, `specverb`, `tokenmint`, and `valuesource`). A package no front door reaches does not belong here.
 
-ward was a third door and is deprecated. What only ward needed - `cli/{gittree,passthrough,repocfg,shell}`, `http/egress`, and `pkg/{attribution,broker,credseed,issueref,ownertrust,provenance,scan,version}` - was removed rather than kept for a consumer that is going away.
+ward was a third door and is retired. What only ward needed - `cli/{gittree,passthrough,repocfg,shell}`, `http/egress`, and `pkg/{attribution,broker,credseed,issueref,ownertrust,provenance,scan,version}` - was removed rather than kept for a retired consumer.
 
 ## See also
 

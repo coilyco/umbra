@@ -14,7 +14,7 @@ Member paths are normalized relative to the root and sorted lexically before ren
 
 A merged binary can hold all three dialects: spec members (HTTP APIs), exec members (wrapped binaries), and mcp members (upstream MCP servers, see [mcpverb.md](mcpverb.md)), which ships `ops forgejo`, `ops aws`, and `ops fixture` as one binary. The driver sniffs each transport off a child of the `wrap` block (`exec`, `mcp`, otherwise spec) and all three derive their name from `Group[0]`. Generated `main.go` dispatches through `specverb.Mount`, `execverb.Mount`, or `mcpverb.Mount`, with each dialect's imports gated behind a member that needs them, so the binary compiles with any one alone or all three.
 
-The `mcp` in a command path like `wrap ward mcp forgejo` is a positional argument rather than a child, so it never sniffs as an mcp transport.
+The `mcp` in a command path like `wrap example mcp forgejo` is a positional argument rather than a child, so it never sniffs as an mcp transport.
 
 An exec member skips every lock-bearing seam: no lock, no fetch or skew, no token. Exec grants may add [embedded fixed files](umbra-materialization.md). An mcp member has a lock like a spec member, holding its pruned tool surface rather than a pruned Swagger document.
 

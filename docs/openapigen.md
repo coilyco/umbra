@@ -3,7 +3,7 @@
 `umbra openapi` renders the surface a guardfile grants as an OpenAPI 3.1 document, so a policy written entirely in KDL is consumable by tooling that wants a spec (umbra#1052).
 
 ```
-umbra --guardfile ward-ops-forgejo.kdl openapi --out forgejo.granted.json
+umbra --guardfile example-ops-forgejo.kdl openapi --out forgejo.granted.json
 ```
 
 Output goes to stdout when `--out` is absent.
@@ -16,7 +16,7 @@ A guardfile granting three verbs against a 756-operation upstream emits three op
 
 ## The four mappings that needed deciding
 
-**`operationId` is the dotted `VerbName`**, for example `ward.ops.forgejo.repo.delete`. It is already umbra's audit identity, it is already unique across a group, and it round-trips with the method+path addressing added in umbra#6824. Two grants resolving to the same `VerbName` is refused rather than emitted, because a document with duplicate operationIds is invalid and the collision is a guardfile bug worth surfacing.
+**`operationId` is the dotted `VerbName`**, for example `example.ops.forgejo.repo.delete`. It is already umbra's audit identity, it is already unique across a group, and it round-trips with the method+path addressing added in umbra#6824. Two grants resolving to the same `VerbName` is refused rather than emitted, because a document with duplicate operationIds is invalid and the collision is a guardfile bug worth surfacing.
 
 **A `FixedBody` pin becomes JSON Schema `const`.** A pinned body key is supplied by umbra and a caller cannot vary it, so rendering it as an ordinary property would claim freedom the guardfile does not grant. It is deliberately not listed in `required`, because the caller does not send it at all. This is the reason the emitted version is 3.1 rather than 3.0: `const` is JSON Schema 2020-12.
 

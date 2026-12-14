@@ -73,7 +73,7 @@ surface is stated as a difference from a wider one rather than as a second
 authored file:
 
 ```kdl
-wrap ward mcp forgejo {
+wrap example mcp forgejo {
     inherit "../base/forgejo.kdl"
     auth header-token { header Authorization; prefix "token "; value env "TOKEN" }
     never delete repo

@@ -3,7 +3,7 @@
 `fetch` is the non-Swagger companion to the spec-driven `can` surface. It mounts fixed HTTP leaves directly from the Guardfile, so a consumer can replace a cwd-relative shell bridge with a reviewable request shape.
 
 ```kdl
-wrap ward ops forgejo {
+wrap example ops forgejo {
     base-url "https://forgejo.example/api/v1"
     fetch "actions logs" {
         method "GET"
