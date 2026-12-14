@@ -95,6 +95,13 @@ func (g pathsWithin) check(argv []string) error {
 	if !active {
 		return nil
 	}
+	if g.operands == operandsFind && findHidesStartPoints(argv) {
+		msg := "-files0-from takes the start points from a file, so they cannot be checked"
+		if g.reason != "" {
+			msg += ": " + g.reason
+		}
+		return fmt.Errorf("%s", msg)
+	}
 	for _, operand := range g.operandsOf(argv) {
 		if len(roots) == 0 || !withinAny(resolveLeaf(operand), roots) {
 			msg := fmt.Sprintf("%q is outside the directories this call may touch", operand)
@@ -263,6 +270,13 @@ func findOperands(argv []string) []string {
 	return paths
 }
 
+// findHidesStartPoints is true for a find that writes and reads its start
+// points from a file, which argv cannot show.
+func findHidesStartPoints(argv []string) bool {
+	return slices.Contains(argv, "-files0-from") &&
+		slices.ContainsFunc(argv, func(a string) bool { return findWrites[a] })
+}
+
 // skipFindOptions returns the index of the first word after find's leading
 // -H, -L, -P, -D <debug> and -O<level> options.
 func skipFindOptions(argv []string) int {
@@ -283,33 +297,48 @@ func skipFindOptions(argv []string) int {
 // resolveLeaf follows the parent's symlinks and leaves the leaf alone, since
 // rm and mv act on a link, not its target.
 func resolveLeaf(path string) string {
-	full, err := filepath.Abs(path)
+	full := absUncleaned(path)
+	slash := strings.LastIndexAny(full, "/"+string(filepath.Separator))
+	leaf := full[slash+1:]
+	if leaf == "" || leaf == "." || leaf == ".." {
+		return realpathLoose(full)
+	}
+	return filepath.Join(realpathLoose(full[:slash+1]), leaf)
+}
+
+// absUncleaned makes a path absolute without filepath.Abs, which collapses
+// `link/..` as text and so names a different file than the kernel would reach.
+func absUncleaned(path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	wd, err := os.Getwd()
 	if err != nil {
 		return path
 	}
-	if strings.HasSuffix(path, "/") || full == string(filepath.Separator) {
-		return realpathLoose(full)
-	}
-	return filepath.Join(realpathLoose(filepath.Dir(full)), filepath.Base(full))
+	return wd + string(filepath.Separator) + path
 }
 
-// realpathLoose follows symlinks as far as the path exists and appends the rest
-// unchanged, because a call may name something it is about to create.
+// realpathLoose follows each symlink before any `..` after it, and appends the
+// parts that do not exist yet, since a call may be about to create them.
 func realpathLoose(path string) string {
-	path = filepath.Clean(path)
-	if !filepath.IsAbs(path) {
-		if abs, err := filepath.Abs(path); err == nil {
-			path = abs
+	full := absUncleaned(path)
+	volume := filepath.VolumeName(full)
+	resolved := volume + string(filepath.Separator)
+	for _, part := range strings.Split(filepath.ToSlash(full[len(volume):]), "/") {
+		switch part {
+		case "", ".":
+		case "..":
+			// resolved holds no symlink, so its textual parent is its real one.
+			resolved = filepath.Dir(resolved)
+		default:
+			resolved = filepath.Join(resolved, part)
+			if target, err := filepath.EvalSymlinks(resolved); err == nil {
+				resolved = target
+			}
 		}
 	}
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		return resolved
-	}
-	parent := filepath.Dir(path)
-	if parent == path {
-		return path
-	}
-	return filepath.Join(realpathLoose(parent), filepath.Base(path))
+	return resolved
 }
 
 func withinAny(path string, roots []string) bool {

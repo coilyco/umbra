@@ -317,3 +317,49 @@ func TestPathsWithinThroughAMountedFunnel(t *testing.T) {
 		t.Fatalf("with no roots set the funnel must forward, got %v / %q", err, cp.bin)
 	}
 }
+
+// The kernel follows a symlink before it applies the `..` after it, so a gate
+// that collapses `..` as text judges a different path than the tool acts on.
+func TestPathsWithinDotDotAfterASymlinkIsPhysical(t *testing.T) {
+	inside, outside := shadow(t)
+	projects := filepath.Join(inside, "projects")
+	sub := filepath.Join(outside, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sub, filepath.Join(projects, "link")); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(projects)
+
+	rm := gateFor(t, `operands "positional"; root-env "TEST_FS_ROOTS"`)
+	find := gateFor(t, `operands "find"; root-env "TEST_FS_ROOTS"`)
+	for _, argv := range [][]string{
+		{"-f", "link/../victim"},
+		{"-f", projects + "/link/../victim"},
+		{"-rf", "link/.."},
+		{"-rf", "link/../"},
+	} {
+		if err := rm(argv); err == nil {
+			t.Errorf("rm %v leaves the roots through a symlink and was allowed", argv)
+		}
+	}
+	if err := find([]string{"link/..", "-delete"}); err == nil {
+		t.Error("find link/.. -delete leaves the roots and was allowed")
+	}
+	if err := rm([]string{"-f", "../projects/x"}); err != nil {
+		t.Errorf("a plain `..` that stays inside must pass, got %v", err)
+	}
+}
+
+func TestPathsWithinFindFiles0FromHidesItsStartPoints(t *testing.T) {
+	inside, _ := shadow(t)
+	t.Chdir(inside)
+	find := gateFor(t, `operands "find"; root-env "TEST_FS_ROOTS"`)
+	if err := find([]string{"-files0-from", "list", "-delete"}); err == nil {
+		t.Error("find -files0-from with -delete names its start points in a file and was allowed")
+	}
+	if err := find([]string{"-files0-from", "list", "-print"}); err != nil {
+		t.Errorf("a find that only reads must pass, got %v", err)
+	}
+}
