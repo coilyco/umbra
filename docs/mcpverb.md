@@ -3,13 +3,13 @@
 The third transport a merged binary speaks, beside the spec dialect ([specverb](specverb.md)) and the exec dialect ([execverb](execverb.md)). One `can call` grant becomes one guarded leaf that fires `tools/call` against a declared upstream MCP server.
 
 ```kdl
-wrap aosguard ops forgejo {
+wrap example ops forgejo {
     mcp stdio {
         command "npx"
         argv "-y" "@example/forgejo-mcp"
         env "FORGEJO_TOKEN" { value ssm "/forgejo/api-token" }
     }
-    restrict owner matches "coilyco-*"
+    restrict owner matches "example-*"
     can call list_issue
     can call create_issue {
         deny title matches "(?i)^test"
@@ -61,7 +61,7 @@ A regex that does not compile is a parse error, for the same reason.
 
 ## Leaves and flags
 
-An MCP tool name is a flat identifier, so it lowers to one kebab-case leaf directly under the wrap group: `list_issue` becomes `aosguard ops forgejo list-issue`. There is no resource/verb pair to resolve, and no positional argument to place.
+An MCP tool name is a flat identifier, so it lowers to one kebab-case leaf directly under the wrap group: `list_issue` becomes `example ops forgejo list-issue`. There is no resource/verb pair to resolve, and no positional argument to place.
 
 Every tool input is a flag, typed from the locked input schema, sorted by name so generated help and the lock stay stable. An `enum` reaches the flag's help text, since it is the constraint a caller cannot infer from the type. A nested object arrives as JSON in a single flag. `restrict` gates the bound arguments, which is this dialect's equivalent of the path segments it gates elsewhere.
 
