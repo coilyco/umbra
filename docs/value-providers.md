@@ -25,7 +25,7 @@ KDL has no arrays, so an ordered fallback list sits in a children block, one sou
 ```kdl
 value {
     env FORGEJO_API_TOKEN                    // fast local, checked first
-    ssm "/forgejo/coilyco-ops/api-token"     // durable backup
+    ssm "/example/forgejo/api-token"     // durable backup
 }
 ```
 

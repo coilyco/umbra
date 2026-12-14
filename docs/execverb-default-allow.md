@@ -11,7 +11,7 @@ wrap gh {
     }
     can run api { allow-flag "--cache" }
     withhold pr create {
-        reason "pull requests go through Forgejo, which is canonical; GitHub is a read-only mirror"
+        reason "pull requests are opened through the review queue, not from the shell"
     }
 }
 ```
