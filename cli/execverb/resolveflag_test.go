@@ -62,7 +62,7 @@ func TestResolveFlagSpillsAnInlineLiteralOffArgv(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// literal is deliberately not trimmed: valuesource.go:37.
+		// The literal provider in pkg/valuesource deliberately does not trim.
 		if string(got) != "s3cret" {
 			t.Errorf("%v: spilled %q", args, string(got))
 		}
