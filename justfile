@@ -57,6 +57,10 @@ release-package VERSION DIST_DIR="dist":
 release-check VERSION DIST_DIR="dist":
     ./scripts/check-umbra-release.sh "$1" "$2"
 
+# Build the GoReleaser artifacts into dist/ without tagging or publishing.
+release-snapshot:
+    goreleaser release --snapshot --clean
+
 # Run every repository hook.
 pre-commit *ARGS:
     pre-commit run --all-files "$@"
