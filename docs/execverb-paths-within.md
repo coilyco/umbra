@@ -20,7 +20,7 @@ wrap rm {
 
 ## Options
 
-* **`operands`** (required) - how to read the paths out of argv. `positional` is every word that is not a flag, `--` aware, for `rm`. `positional-and-target` adds the value of `-t` and `--target-directory` for `mv`, in each spelling a getopt parser accepts (`-t DIR`, `-tDIR`, `-vtDIR`, `--target-directory=DIR`, a unique prefix such as `--target=DIR`) and skips the value of `-S`/`--suffix`. `find` judges a call only when it carries `-delete`, `-exec`, `-execdir`, `-ok`, `-okdir` or an `-fprint`, `-fprint0`, `-fprintf` or `-fls` predicate. It then checks every start path (after any leading `-H`, `-L`, `-P`, `-D` and `-O`), `.` when there is none, and each file an `-fprint` family predicate names. A `find` that only reads passes anywhere.
+* **`operands`** (required) - how to read the paths out of argv. `positional` is every word that is not a flag, `--` aware, for `rm`. `positional-and-target` adds the value of `-t` and `--target-directory` for `mv`, in each spelling a getopt parser accepts (`-t DIR`, `-tDIR`, `-vtDIR`, `--target-directory=DIR`, a unique prefix such as `--target=DIR`) and skips the value of `-S`/`--suffix`. `find` judges a call only when it carries `-delete`, `-exec`, `-execdir`, `-ok`, `-okdir` or an `-fprint`, `-fprint0`, `-fprintf` or `-fls` predicate. It then checks every start path (after any leading `-H`, `-L`, `-P`, `-D` and `-O`), `.` when there is none, and each file an `-fprint` family predicate names. A `find` that only reads passes anywhere. A writing `find` with `-files0-from` is refused, since its start points are in a file.
 * **`root-env`** - a variable holding a `:`-separated list of allowed directories. Repeatable.
 * **`root-parent-env`** - a variable holding one directory, whose parent is allowed. A shadow holds `projects/`, `home/` and `seat/` side by side, and the variable names only `projects/`. Repeatable.
 * **`root`** - a fixed directory, counted only when it exists. `{uid}` expands to the numeric uid. Repeatable.
@@ -32,7 +32,7 @@ At least one of `root-env` and `root-parent-env` is required, and anything unkno
 
 * **Inert while every named variable is empty.** One binary can sit on a PATH shared with callers that never set them, such as CI jobs in the same image. A fixed `root` does not switch it on.
 * **A root of `/` or the home directory is dropped**, so a wrongly set variable cannot turn "inside" into "anywhere". When every root is dropped, nothing is inside and every operand is refused.
-* **A path is resolved the way `rm` and `mv` act on it.** Symlinks in the parent are followed and the leaf is left alone, because those tools act on a link rather than its target. A trailing slash follows the link. A relative path resolves against the working directory, and a path that does not exist yet resolves as far as it does.
+* **A path is resolved the way `rm` and `mv` act on it.** Symlinks in the parent are followed and the leaf is left alone, because those tools act on a link rather than its target. A trailing slash follows the link. A `..` applies after the symlinks before it are followed, so `link/../x` is judged where the kernel would take it. A relative path resolves against the working directory, and a path that does not exist yet resolves as far as it does.
 * **Refusal is `policy_denied`**, exit 2, audited as `reject`, and reaches no binary. The refusal names the offending operand.
 
 ## What it does not do
