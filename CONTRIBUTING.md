@@ -23,7 +23,7 @@ This project is run on volunteer time, so please have patience.
 
 ## Where this lives
 
-This project is also pushed from coilyco's Forgejo, and GitHub carries the public copy.
+This project lives at [github.com/coilyco/umbra](https://github.com/coilyco/umbra).
 
 ## Code of Conduct
 
