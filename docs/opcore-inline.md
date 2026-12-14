@@ -1,9 +1,9 @@
 # opcore inline-operation source (`ParseInline`)
 
-`opcore.ParseInline` states descriptors directly from KDL for non-CLI consumers such as ward-mcp, feeding the same core OpenAPI resolution does.
+`opcore.ParseInline` states descriptors directly from KDL for non-CLI consumers such as mcp-beaver, feeding the same core OpenAPI resolution does.
 
 ```kdl
-wrap ward mcp forgejo {
+wrap example mcp forgejo {
     base-url "forgejo.example/api/v1"   // or a { value } block
     auth header-token { header "Authorization"; prefix "token "; value env "TOK" }
     restrict owner matches "coilyco-*"         // wrap-level, fail-closed

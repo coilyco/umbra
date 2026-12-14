@@ -36,7 +36,7 @@ provider passes it and ignores `NewProvider` entirely. A nil tracer makes
 `Emit` a no-op: a consumer that has not wired a provider is not a crash.
 
 **The dependency cost is real and worth knowing.** The OTLP exporter pulls
-gRPC and protobuf transitively, and umbra is the base of the umbra/ward stack,
+gRPC and protobuf transitively, and umbra is the base library its consumers build on,
 so this reaches every generated binary. A consumer wanting only the projection
 can still use `audit.SinkFunc` and import none of it, but the module requires
 are in umbra's `go.mod` either way.

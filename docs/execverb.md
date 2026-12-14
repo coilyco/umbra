@@ -3,7 +3,7 @@
 The exec-transport sibling of [specverb](specverb.md): policy as KDL sentences, pointed at wrapped binaries rather than HTTP APIs.
 
 ```kdl
-wrap ward git {
+wrap example git {
     exec git
     can run commit { deny-flag "--no-verify" aliases="-n" }
     never run "reflog expire"
