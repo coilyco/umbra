@@ -166,10 +166,10 @@ jobs:
         env:
           ALERT_KIND: Release
           SENTRY_DSN: ${{ secrets.SENTRY_CI_DSN }}
-        run: python3 scripts/alert_sentry.py
+        uses: coilyco/.github/actions/alert-sentry@f21386d063a6b7acf8fff11b4b06ad22255e1bda
       - name: Alert Sentry on main failure
         if: ${{ failure() && github.ref == 'refs/heads/main' }}
         continue-on-error: true
         env:
           SENTRY_DSN: ${{ secrets.SENTRY_CI_DSN }}
-        run: python3 scripts/alert_sentry.py
+        uses: coilyco/.github/actions/alert-sentry@f21386d063a6b7acf8fff11b4b06ad22255e1bda
