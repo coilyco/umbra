@@ -2,23 +2,17 @@
 
 Development and every release build are on GitHub Actions (COI-2945, COI-3134), where the Go module is fetched from.
 
-## Two-stage flow
+## The release train
 
-`main` is the integration branch, `release` is last-known-good, and only gate-green shas release.
+[`goreleaser.yml`](../.github/workflows/goreleaser.yml) runs on every push to `main`. Its `gate` job runs vet, build, race test, godoc-current, mod tidy, golangci-lint and govulncheck. Its `release` job then applies the automatic minor bump, creates the tag, and runs GoReleaser from [`.goreleaser.yaml`](../.goreleaser.yaml). govulncheck and the release build use the newest stable Go, because a standard-library fix ships only in it. Releases queue one at a time, and a commit that an earlier release already carries is skipped.
 
-A push to `main` fires `promote.yml`: the full repo gate (vet, build, race test, godoc-current, mod tidy, golangci-lint, govulncheck) runs, then it publishes the commit-scoped draft tag `draft-${sha}` and only then fast-forwards `release` to that sha. govulncheck and the release build run on the newest stable Go, because a standard-library fix ships only in it. Both pushes use a coilyco-ops App installation token (`actions/app-token`), because a `GITHUB_TOKEN` push starts no workflow, so `release.yml` would never run. The checkout sets `persist-credentials: false` so the stored job token cannot override the push URL.
+GoReleaser publishes the GitHub release, the Homebrew cask in `coilyco/homebrew-tap`, and the Scoop manifest in `coilyco/scoop-bucket`, using a coilyco-ops App token. The asset names `umbra-<os>-<arch>[.exe]` and `SHA256SUMS` are what consumers fetch by URL. The Windows zips exist for Scoop.
 
-The `release` push fires `release.yml` under a no-cancel concurrency queue, so promoted shas release in sequence. It verifies the matching draft tag, applies the automatic minor bump (major stays hand-driven), creates the tag, builds the six-platform `umbra` matrix, renders and verifies the Homebrew formula and Scoop manifest, and creates the GitHub release with every binary plus `SHA256SUMS`. `wait-github-assets.sh` then confirms every asset the formula and manifest name answers, and only then `release-publish-package.sh` commits the formula to `coilyco/homebrew-tap` and the manifest to `coilyco/scoop-bucket`, rebasing and retrying when another train moved them. A wait that runs out fails the job loudly with the missing URLs, leaving the tap on the last good version.
+Until the fleet's hosts install the cask, `scripts/ci/publish-formula.sh` also renders `Formula/umbra.rb` from the published binaries and pushes it to the tap.
 
-## GoReleaser (proving)
+**Rehearsal.** Tag `vX.Y.Z-rc.N`, with `vX.Y.Z` the latest release, to run GoReleaser as a prerelease that leaves the tap and bucket alone. `just release-snapshot` builds the same artifacts locally.
 
-[`.goreleaser.yaml`](../.goreleaser.yaml) is the intended replacement for the flow above (COI-4983). Until it is proven, [`goreleaser.yml`](../.github/workflows/goreleaser.yml) runs it on prerelease tags only, and GitHub marks those releases as prereleases, so nothing that follows the latest release picks one up. `just release-snapshot` builds the same artifacts locally.
-
-The asset names `umbra-<os>-<arch>[.exe]` and `SHA256SUMS` are what consumers fetch, so both pipelines produce them.
-
-Tag a proving run `vX.Y.Z-rc.N` with `vX.Y.Z` the latest release. `tag-bump` then reads the same major and minor, so the next automatic release is unaffected.
-
-Not yet carried over: the Scoop manifest (GoReleaser's Scoop step rejects raw binaries) and the Homebrew formula (the config emits a cask, unpublished).
+**Fallback (COI-4983).** The retired two-stage flow is kept until the new train is proven. Dispatching `promote.yml` drafts a tag and pushes `release`, which runs `release.yml`. It does not write the cask.
 
 ## golangci config notes
 

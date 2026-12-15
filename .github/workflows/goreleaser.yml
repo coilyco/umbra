@@ -1,22 +1,76 @@
-# Proving run beside release.yml: prerelease tags only, so the two never publish one tag.
-# docs/release-pipeline.md.
+# The release train: gate, tag, GoReleaser. A prerelease tag rehearses it without
+# touching the tap or bucket. docs/release-pipeline.md.
 
 name: goreleaser
 
 on:
   push:
+    branches: [main]
     tags: ["v[0-9]+.[0-9]+.[0-9]+-*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  goreleaser:
+  gate:
     if: github.repository_owner == 'coilyco'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: goreleaser-gate-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: coilyco/.github/actions/setup-ci@b975f9dbb2a7c7dd7315f4b53dd3212c9b1e2685
+        with:
+          tools: just golangci-lint
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go build
+        run: go build ./...
+
+      - name: go test
+        run: go test -race -count=1 ./...
+
+      - name: godoc-current.txt up to date
+        run: ./scripts/check-godoc-current.sh
+
+      - name: go.mod tidy
+        run: bash scripts/ci/go-mod-tidy.sh
+
+      - name: golangci-lint
+        timeout-minutes: 5
+        run: golangci-lint run --timeout=5m ./...
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: govulncheck
+        run: bash scripts/ci/govulncheck.sh
+
+      - name: Alert Sentry on main failure
+        if: ${{ failure() && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_CI_DSN }}
+        uses: coilyco/.github/actions/alert-sentry@f21386d063a6b7acf8fff11b4b06ad22255e1bda
+
+  release:
+    needs: gate
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: write
+    concurrency:
+      group: release-pipeline
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,14 +78,54 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: stable
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+
+      - id: guard
+        name: Skip a commit an earlier release already carries
+        run: bash scripts/ci/release-guard.sh
+
+      - id: app
+        if: ${{ steps.guard.outputs.proceed == 'true' }}
+        uses: coilyco/.github/actions/app-token@b975f9dbb2a7c7dd7315f4b53dd3212c9b1e2685
+        with:
+          app_id: ${{ secrets.COILYCO_OPS_APP_ID }}
+          private_key_base64: ${{ secrets.COILYCO_OPS_APP_PRIVATE_KEY_BASE64 }}
+          repositories: umbra,homebrew-tap,scoop-bucket
+
+      - id: tag
+        if: ${{ steps.guard.outputs.proceed == 'true' && github.ref_type == 'branch' }}
+        uses: coilyco/.github/actions/tag-bump@b975f9dbb2a7c7dd7315f4b53dd3212c9b1e2685
+        with:
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Fetch the release tag
+        if: ${{ steps.tag.outputs.new_tag != '' }}
+        run: git fetch --tags --force
+
+      - name: Write the release notes
+        if: ${{ steps.tag.outputs.new_tag != '' }}
+        env:
+          NOTES: ${{ steps.tag.outputs.changelog }}
+        run: printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
+
+      - name: Release
+        if: ${{ steps.tag.outputs.new_tag != '' || (steps.guard.outputs.proceed == 'true' && github.ref_type == 'tag') }}
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
           version: v2.20.6
-          args: release --clean
+          args: release --clean ${{ steps.tag.outputs.new_tag != '' && format('--release-notes={0}/notes.md', runner.temp) || '' }}
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          GORELEASER_CURRENT_TAG: ${{ steps.tag.outputs.new_tag || github.ref_name }}
+
+      - name: Keep the Homebrew formula current
+        if: ${{ steps.tag.outputs.new_tag != '' }}
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ steps.tag.outputs.new_tag }}
+        run: bash scripts/ci/publish-formula.sh
+
       - name: Alert Sentry on release failure
         if: ${{ failure() }}
         continue-on-error: true
