@@ -12,8 +12,6 @@ Until the fleet's hosts install the cask, `scripts/ci/publish-formula.sh` also r
 
 **Rehearsal.** Tag `vX.Y.Z-rc.N`, with `vX.Y.Z` the latest release, to run GoReleaser as a prerelease that leaves the tap and bucket alone. `just release-snapshot` builds the same artifacts locally.
 
-**Fallback (COI-4983).** The retired two-stage flow is kept until the new train is proven. Dispatching `promote.yml` drafts a tag and pushes `release`, which runs `release.yml`. It does not write the cask.
-
 ## golangci config notes
 
 `.golangci.yaml` is adopted from the cli-* family and leans on cyclomatic-complexity checks, because these packages are security boundaries or wire-protocol layers where tangled branchy code is where the bugs live.

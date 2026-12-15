@@ -45,17 +45,9 @@ docs-cli:
 godoc-update:
     ./scripts/check-godoc-current.sh --update
 
-# Build the tagged umbra binary matrix and SHA256SUMS.
-release-artifacts VERSION DIST_DIR="dist":
-    ./scripts/build-umbra-release.sh "$1" "$2"
-
 # Render Homebrew and Scoop metadata from tagged umbra binaries.
 release-package VERSION DIST_DIR="dist":
     ./scripts/render-umbra-packaging.sh "$1" "$2"
-
-# Verify umbra checksums, package metadata, and native version.
-release-check VERSION DIST_DIR="dist":
-    ./scripts/check-umbra-release.sh "$1" "$2"
 
 # Build the GoReleaser artifacts into dist/ without tagging or publishing.
 release-snapshot:
