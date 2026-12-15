@@ -45,10 +45,6 @@ docs-cli:
 godoc-update:
     ./scripts/check-godoc-current.sh --update
 
-# Render Homebrew and Scoop metadata from tagged umbra binaries.
-release-package VERSION DIST_DIR="dist":
-    ./scripts/render-umbra-packaging.sh "$1" "$2"
-
 # Build the GoReleaser artifacts into dist/ without tagging or publishing.
 release-snapshot:
     goreleaser release --snapshot --clean
