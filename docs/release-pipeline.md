@@ -8,8 +8,6 @@ Development and every release build are on GitHub Actions (COI-2945, COI-3134), 
 
 GoReleaser publishes the GitHub release, the Homebrew cask in `coilyco/homebrew-tap`, and the Scoop manifest in `coilyco/scoop-bucket`, using a coilyco-ops App token. The asset names `umbra-<os>-<arch>[.exe]` and `SHA256SUMS` are what consumers fetch by URL. The Windows zips exist for Scoop.
 
-Until the fleet's hosts install the cask, `scripts/ci/publish-formula.sh` also renders `Formula/umbra.rb` from the published binaries and pushes it to the tap.
-
 **Rehearsal.** Tag `vX.Y.Z-rc.N`, with `vX.Y.Z` the latest release, to run GoReleaser as a prerelease that leaves the tap and bucket alone. `just release-snapshot` builds the same artifacts locally.
 
 ## golangci config notes
