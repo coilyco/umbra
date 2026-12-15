@@ -1,11 +1,9 @@
-# Stage 1 of the two-stage release flow: gate main, draft-tag, fast-forward `release`.
-# The App token starts release.yml, which a GITHUB_TOKEN push would not.
+# Retired two-stage flow, a manual fallback until goreleaser.yml is proven (COI-4983).
+# A dispatch drafts the tag and pushes `release`, which runs release.yml.
 
 name: promote
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

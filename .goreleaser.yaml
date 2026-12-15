@@ -1,19 +1,31 @@
 # docs/release-pipeline.md. Asset names are a contract: consumers fetch them by URL.
-# The cask stays unpublished until cutover: the fleet installs Formula/umbra.rb.
+# Windows also zips for Scoop. The cask unquarantines the un-notarized macOS binary.
 version: 2
 project_name: umbra
 
 builds:
-  - main: ./cmd/umbra
+  - &build
+    id: umbra
+    main: ./cmd/umbra
+    binary: umbra
     env: [CGO_ENABLED=0]
-    goos: [linux, darwin, windows]
+    goos: [linux, darwin]
     goarch: [amd64, arm64]
     flags: [-trimpath]
     ldflags:
       - -s -w -X github.com/coilyco/umbra/http/umbra.buildVersion={{ .Tag }}
+  - <<: *build
+    id: umbra-windows
+    goos: [windows]
 
 archives:
-  - formats: [binary]
+  - id: raw
+    ids: [umbra, umbra-windows]
+    formats: [binary]
+    name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"
+  - id: windows-zip
+    ids: [umbra-windows]
+    formats: [zip]
     name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"
 
 checksum:
@@ -21,12 +33,35 @@ checksum:
 
 release:
   prerelease: auto
+  replace_existing_artifacts: true
 
 git:
   ignore_tags: ["draft-*"]
 
 homebrew_casks:
-  - repository: {owner: coilyco, name: homebrew-tap}
+  - ids: [raw]
+    repository: {owner: coilyco, name: homebrew-tap}
     homepage: https://github.com/coilyco/umbra
     description: Generate guarded CLIs from KDL policy and committed API locks
-    skip_upload: true
+    skip_upload: auto
+    commit_author: &author
+      name: "coilyco-ops[bot]"
+      email: "coilyco-ops[bot]@users.noreply.github.com"
+    commit_msg_template: "chore(umbra): bump cask to {{ .Tag }} [skip ci]"
+    custom_block: |
+      on_macos do
+        postflight_steps do
+          run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{staged_path}}" }}"]
+        end
+      end
+
+scoops:
+  - ids: [windows-zip]
+    repository: {owner: coilyco, name: scoop-bucket}
+    directory: bucket
+    homepage: https://github.com/coilyco/umbra
+    description: Generate guarded CLIs from KDL policy and committed API locks
+    license: MIT
+    skip_upload: auto
+    commit_author: *author
+    commit_msg_template: "chore(umbra): bump manifest to {{ .Tag }} [skip ci]"

@@ -47,13 +47,11 @@ v0.x. Minor API breaks ship in `main` with a note in the commit body, with no se
 
 ## Release
 
-Automated on GitHub Actions, in two stages. A push to `main` runs
-[`promote.yml`](.github/workflows/promote.yml), which re-runs the full gate,
-publishes a commit-scoped draft tag, and fast-forwards `release`.
-[`release.yml`](.github/workflows/release.yml) runs on that push and cuts the
-minor bump, tag, and GitHub release. Major is hand-driven only, never inferred
-from commit messages. Releases attach the `umbra` binary matrix, `SHA256SUMS`,
-a Homebrew formula, and a Scoop manifest, then update the shared tap and bucket.
+Automated on GitHub Actions in one workflow,
+[`goreleaser.yml`](.github/workflows/goreleaser.yml). A push to `main` runs the
+full gate, then cuts the minor tag and runs GoReleaser. Major is hand-driven
+only, never inferred from commit messages. A release carries the `umbra` binary
+matrix, Windows zips and `SHA256SUMS`, then updates the shared tap and bucket.
 Full flow in [docs/release-pipeline.md](docs/release-pipeline.md).
 
 umbra is the base library, so it never reaches up into
