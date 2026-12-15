@@ -80,11 +80,11 @@ jobs:
           go-version: stable
 
       - id: guard
-        name: Skip a commit an earlier release already carries
+        name: Decide what this run releases
         run: bash scripts/ci/release-guard.sh
 
       - id: app
-        if: ${{ steps.guard.outputs.proceed == 'true' }}
+        if: ${{ steps.guard.outputs.bump == 'true' || steps.guard.outputs.tag != '' }}
         uses: coilyco/.github/actions/app-token@b975f9dbb2a7c7dd7315f4b53dd3212c9b1e2685
         with:
           app_id: ${{ secrets.COILYCO_OPS_APP_ID }}
@@ -92,7 +92,7 @@ jobs:
           repositories: umbra,homebrew-tap,scoop-bucket
 
       - id: tag
-        if: ${{ steps.guard.outputs.proceed == 'true' && github.ref_type == 'branch' }}
+        if: ${{ steps.guard.outputs.bump == 'true' }}
         uses: coilyco/.github/actions/tag-bump@b975f9dbb2a7c7dd7315f4b53dd3212c9b1e2685
         with:
           token: ${{ steps.app.outputs.token }}
@@ -108,7 +108,7 @@ jobs:
         run: printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
 
       - name: Release
-        if: ${{ steps.tag.outputs.new_tag != '' || (steps.guard.outputs.proceed == 'true' && github.ref_type == 'tag') }}
+        if: ${{ (steps.guard.outputs.tag || steps.tag.outputs.new_tag) != '' }}
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
@@ -116,14 +116,14 @@ jobs:
           args: release --clean ${{ steps.tag.outputs.new_tag != '' && format('--release-notes={0}/notes.md', runner.temp) || '' }}
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token }}
-          GORELEASER_CURRENT_TAG: ${{ steps.tag.outputs.new_tag || github.ref_name }}
+          GORELEASER_CURRENT_TAG: ${{ steps.guard.outputs.tag || steps.tag.outputs.new_tag }}
 
       - name: Keep the Homebrew formula current
-        if: ${{ steps.tag.outputs.new_tag != '' }}
+        if: ${{ github.ref_type == 'branch' && (steps.guard.outputs.tag || steps.tag.outputs.new_tag) != '' }}
         env:
           APP_TOKEN: ${{ steps.app.outputs.token }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          TAG: ${{ steps.tag.outputs.new_tag }}
+          TAG: ${{ steps.guard.outputs.tag || steps.tag.outputs.new_tag }}
         run: bash scripts/ci/publish-formula.sh
 
       - name: Alert Sentry on release failure

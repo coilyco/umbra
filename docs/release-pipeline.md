@@ -4,7 +4,7 @@ Development and every release build are on GitHub Actions (COI-2945, COI-3134), 
 
 ## The release train
 
-[`goreleaser.yml`](../.github/workflows/goreleaser.yml) runs on every push to `main`. Its `gate` job runs vet, build, race test, godoc-current, mod tidy, golangci-lint and govulncheck. Its `release` job then applies the automatic minor bump, creates the tag, and runs GoReleaser from [`.goreleaser.yaml`](../.goreleaser.yaml). govulncheck and the release build use the newest stable Go, because a standard-library fix ships only in it. Releases queue one at a time, and a commit that an earlier release already carries is skipped.
+[`goreleaser.yml`](../.github/workflows/goreleaser.yml) runs on every push to `main`. Its `gate` job runs vet, build, race test, godoc-current, mod tidy, golangci-lint and govulncheck. Its `release` job then applies the automatic minor bump, creates the tag, and runs GoReleaser from [`.goreleaser.yaml`](../.goreleaser.yaml). govulncheck and the release build use the newest stable Go, because a standard-library fix ships only in it. Releases queue one at a time. Re-running a failed release reuses the tag on its commit, and a run whose commit a newer release already carries is skipped.
 
 GoReleaser publishes the GitHub release, the Homebrew cask in `coilyco/homebrew-tap`, and the Scoop manifest in `coilyco/scoop-bucket`, using a coilyco-ops App token. The asset names `umbra-<os>-<arch>[.exe]` and `SHA256SUMS` are what consumers fetch by URL. The Windows zips exist for Scoop.
 
