@@ -2378,6 +2378,10 @@ const (
 	AttrPolicySkip  = "umbra.policy_skipped"
 	AttrCacheStatus = "umbra.cache"
 	AttrEgressHosts = "umbra.egress_host_count"
+	// AttrGuardLayer and AttrGuardRule group refusals from every guard layer on one
+	// board. The shims set them as well (COI-5471).
+	AttrGuardLayer = "guard.layer"
+	AttrGuardRule  = "guard.rule"
 )
     Span attribute keys, namespaced so a collector can select umbra's rows
     without matching on a verb name. Stable: a consumer's dashboard queries
@@ -2736,6 +2740,9 @@ type Sink struct {
 	OKSample float64
 	// Rand draws the sample; tests override it. Nil uses math/rand/v2.
 	Rand func() float64
+	// Layer is the guard layer a refusal reports as guard.layer, unless the span
+	// already names one. Empty adds nothing.
+	Layer string
 	// Has unexported fields.
 }
     Sink emits one span per appended audit record.

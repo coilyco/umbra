@@ -76,6 +76,11 @@ while every refusal is happening. Filter on `umbra.refused` instead.
 `umbra.egress_host_count`. Unset fields are omitted rather than emitted empty,
 so a backend does not index a column of blanks.
 
+A refusal also carries `guard.rule`, the refused verb's dotted path, and never a
+blank one. The sink adds `guard.layer`, the binary's service name, unless the
+span names a layer itself. `host.name` is lowercase, so one host is one row
+(COI-5471).
+
 The keys are namespaced so a collector can select umbra's rows without matching
 on a verb name, and they are **stable**: a consumer's dashboard queries them.
 

@@ -93,3 +93,17 @@ func TestAppendSucceedsWithNoSinks(t *testing.T) {
 		t.Fatalf("Append with no sinks: %v", err)
 	}
 }
+
+// COI-5471: a by-rule board needs a key on every refusal, and none on a call that ran.
+func TestRefusalCarriesAGuardRuleAndAnAllowedCallDoesNot(t *testing.T) {
+	refused := audit.Record{Verb: "aws.ssm.delete-parameter", ExitCode: exitcode.PolicyDenied}.SpanOf()
+	if got := refused.Attributes[audit.AttrGuardRule]; got != "aws.ssm.delete-parameter" {
+		t.Errorf("guard.rule = %v, want the refused verb", got)
+	}
+	if got := (audit.Record{ExitCode: exitcode.PolicyDenied}).SpanOf().Attributes[audit.AttrGuardRule]; got != "unnamed" {
+		t.Errorf("a refusal with no verb read guard.rule %v, want unnamed and never blank", got)
+	}
+	if _, set := (audit.Record{Verb: "aws.ssm.get-parameter"}).SpanOf().Attributes[audit.AttrGuardRule]; set {
+		t.Error("an allowed call must not carry guard.rule")
+	}
+}

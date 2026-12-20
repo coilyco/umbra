@@ -83,7 +83,7 @@ func TestFromEnvExportsARefusalWithConfiguredAttributes(t *testing.T) {
 	if key != "test-key" {
 		t.Errorf("header x-honeycomb-team = %q, want it from OTEL_EXPORTER_OTLP_HEADERS", key)
 	}
-	for _, want := range []string{"keen-beetle", "eng-platform", "seat.name", "umbra.refused", "aosguard", "host.name"} {
+	for _, want := range []string{"keen-beetle", "eng-platform", "seat.name", "umbra.refused", "aosguard", "host.name", "guard.layer", "guard.rule", "aws.ssm.delete-parameter"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("exported body lacks %q", want)
 		}
@@ -159,5 +159,36 @@ func TestUmbraEndpointSurvivesALauncherThatStripsTheStandardVariables(t *testing
 	t.Setenv("OTEL_SDK_DISABLED", "true")
 	if sink, _, _ := otelsink.FromEnv(context.Background(), "aosguard", ""); sink != nil {
 		t.Error("OTEL_SDK_DISABLED=true still built a sink")
+	}
+}
+
+// COI-5471: a node name spelled in capitals and the machine's own hostname are one host.
+func TestFromEnvLowercasesTheHostName(t *testing.T) {
+	clearOTEL(t)
+	var mu sync.Mutex
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		body = string(b)
+		mu.Unlock()
+	}))
+	defer srv.Close()
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", srv.URL)
+	t.Setenv(otelsink.EnvAttrEnv, "host.name=TEST_NODE")
+	t.Setenv("TEST_NODE", "KAI-SERVER")
+
+	sink, flush, err := otelsink.FromEnv(context.Background(), "aosguard", "v1")
+	if err != nil || sink == nil {
+		t.Fatalf("sink=%v err=%v", sink, err)
+	}
+	sink.Emit(audit.Record{Verb: "aws.ssm.delete-parameter", ExitCode: exitcode.PolicyDenied,
+		Timestamp: time.Now().Unix()}.SpanOf())
+	flush()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(body, "kai-server") || strings.Contains(body, "KAI-SERVER") {
+		t.Errorf("host.name should export as kai-server only: %q", body)
 	}
 }

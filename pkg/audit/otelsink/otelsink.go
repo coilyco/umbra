@@ -27,6 +27,9 @@ type Sink struct {
 	OKSample float64
 	// Rand draws the sample; tests override it. Nil uses math/rand/v2.
 	Rand func() float64
+	// Layer is the guard layer a refusal reports as guard.layer, unless the span
+	// already names one. Empty adds nothing.
+	Layer string
 }
 
 // New returns a Sink emitting through tracer. A nil tracer makes Emit a no-op,
@@ -51,7 +54,7 @@ func (s *Sink) Emit(sp audit.Span) {
 	_, span := s.tracer.Start(context.Background(), sp.Name,
 		trace.WithSpanKind(trace.SpanKindInternal),
 		trace.WithTimestamp(start),
-		trace.WithAttributes(attributesOf(sp)...),
+		trace.WithAttributes(s.attributesFor(sp)...),
 	)
 	// A refusal sets Error=false: it is a successful boundary, and the status
 	// must not put it in the same bucket as a broken upstream.
@@ -95,6 +98,15 @@ func kindOf(sp audit.Span) string {
 		return v
 	}
 	return ""
+}
+
+// attributesFor is the span's attributes, with this sink's layer on a refusal.
+func (s *Sink) attributesFor(sp audit.Span) []attribute.KeyValue {
+	out := attributesOf(sp)
+	if _, named := sp.Attributes[audit.AttrGuardLayer]; s.Layer != "" && !named && sp.Attributes[audit.AttrRefused] == true {
+		out = append(out, attribute.String(audit.AttrGuardLayer, s.Layer))
+	}
+	return out
 }
 
 // attributesOf lowers the projection's flat map onto typed OTel attributes.
