@@ -46,4 +46,5 @@ wrap:
 - **Order** - grants and every other list keep author order in both formats. TOML writes a table's scalars before its sub-tables, so `command`, `inherit`, and `spec` lead the `wrap` table, which is also where `inherit` must sit.
 - **YAML** - merge keys (`<<`) and duplicate keys are rejected, because either would change what a rule means without showing it. Anchors and aliases are allowed.
 - **Values** - strings, integers, floats, and booleans. TOML dates and YAML timestamps have no KDL form and are rejected.
-- **Not covered** - the `cli/execverb` grammar keeps KDL until a schema for its nodes is written. Use `kdl` for those nodes meanwhile.
+- **Exec keys** - under `wrap`: `exec` (a binary, or `bin`, `argv_prefix`, `env`), `replace`, and `withhold`. On a grant: `deny_flag`, `allow_flag`, `value_flag`, `resolve_flag`, `pin`, `argv`, `sealed`, and `bin`. `can run status` is `{verb: run, resource: status}`.
+- **Not covered** - other `cli/execverb` nodes (`deny-when`, `gate`, `default-allow`, `action`, `passthrough`, `embed`) keep KDL. Use `kdl` for them.
