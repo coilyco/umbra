@@ -226,11 +226,58 @@ func TestPathsWithinFind(t *testing.T) {
 	}
 	for _, argv := range [][]string{
 		{inside, "-delete"},
-		{"-L", inside, "-name", "x", "-exec", "rm", "{}", ";"},
 		{inside, "-name", "x", "-fprint", filepath.Join(inside, "out")},
 	} {
 		if err := gate(argv); err != nil {
 			t.Errorf("find %v writes only inside and should pass: %v", argv, err)
+		}
+	}
+}
+
+func TestPathsWithinFollowsALinkOnlyWhereTheToolDoes(t *testing.T) {
+	inside, outside := shadow(t)
+	proj := filepath.Join(inside, "projects")
+	for name, target := range map[string]string{"link": outside, "linkfile": filepath.Join(outside, "f")} {
+		if err := os.Symlink(target, filepath.Join(proj, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(outside, "f"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(proj)
+	find := gateFor(t, `operands "find"; root-env "TEST_FS_ROOTS"`)
+	mv := gateFor(t, `operands "positional-and-target"; root-env "TEST_FS_ROOTS"`)
+	for _, c := range []struct {
+		gate gateFunc
+		argv []string
+	}{
+		{find, []string{"-L", proj, "-name", "d*", "-delete"}},
+		{find, []string{"-L", ".", "-delete"}},
+		{find, []string{"-follow", proj, "-delete"}},
+		{find, []string{"-H", "link", "-mindepth", "1", "-delete"}},
+		{find, []string{proj, "-fprint", "linkfile"}},
+		{mv, []string{"a", "link"}},
+		{mv, []string{"-t", "link", "a"}},
+		{mv, []string{"a", "b", "link"}},
+	} {
+		if err := c.gate(c.argv); err == nil {
+			t.Errorf("%v should be refused: it reaches outside through a link", c.argv)
+		}
+	}
+	for _, c := range []struct {
+		gate gateFunc
+		argv []string
+	}{
+		{find, []string{"-H", proj, "-delete"}},
+		{find, []string{"link", "-name", "x"}},
+		{find, []string{"-L", "link", "-name", "x"}},
+		{mv, []string{"link", "x"}},
+		{mv, []string{"a", "linkfile"}},
+		{mv, []string{"a", "b"}},
+	} {
+		if err := c.gate(c.argv); err != nil {
+			t.Errorf("%v should pass: %v", c.argv, err)
 		}
 	}
 }
