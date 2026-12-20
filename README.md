@@ -13,7 +13,7 @@ APIs (`http/`, outbound requests), and MCP servers, where the tools an upstream
 advertises are pruned to the `can call` grants you wrote. To guard an MCP server
 with no Go, start at [guides/mcpverb-cli.md](guides/mcpverb-cli.md).
 
-It validates argv before `execve`, checks a scope token per verb, prunes every
+It validates argv before `execve`, prunes every
 upstream surface to what was granted, and appends every call to a rotating JSONL
 audit log. A public exit-code taxonomy separates a policy refusal from a tool
 failure. Full documentation in [docs/index.md](docs/index.md).
