@@ -119,6 +119,10 @@ func resolveAction(spec *spec, gf *guardfile.Guardfile, granted map[grantKey]gua
 		return actionDescriptor{}, fmt.Errorf(
 			"specverb: action %q: `reject-empty` is an exec-dialect control and this guardfile is served over http", a.Name)
 	}
+	if len(a.ReadBacks) > 0 {
+		return actionDescriptor{}, fmt.Errorf(
+			"specverb: action %q: `read-back` is an exec-dialect control and this guardfile is served over http", a.Name)
+	}
 	// Parser guarantees exactly one of Poll/Calls/Collect is set.
 	if len(a.Calls) > 0 {
 		return resolveCallAction(spec, gf, granted, a)

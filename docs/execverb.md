@@ -31,6 +31,26 @@ Opens N read-only funnels from one wrap. `allow grep cat` desugars mechanically 
 
 A wrap may declare `action` nodes: ordered `call run <grant>` sequences over granted leaves, run by `pkg/stepflow`. Step `args` are positional tokens appended after the pinned `argv`. Named `args` blocks are refused. Each step decodes to `{exit_code, ok, stdout, stderr, last_line, kv{...}}`, and later steps read `$as.field`. A non-zero exit stops the sequence. Guards hold throughout, each step audits its own row, and `--dry-run` renders the plan without firing.
 
+### `read-back`
+
+A write that answered success and did not land is the failure whose signal lies. `read-back "<jmespath>" message="<why>"` states what must be true of the **final step**, an independent read, and refuses the action when it is not.
+
+```kdl
+action set {
+    input key { positional; required }
+    input value { positional; required }
+    call run put { args "$key" "$value" }
+    call run get { args "$key" }
+    read-back "json.value == $value" message="the value did not land"
+}
+```
+
+* **Why not `fail-when`.** It names the bad state, so a read that is missing, empty or malformed is falsy and passes. `read-back` names the good state, so the same read refuses. It also says why: `readback_failed`, with the message or the expression, and never the response, which may be a secret.
+* **`json`** is on every step response when stdout is one JSON document, because JMESPath cannot parse a string. It is absent otherwise, so a prose read cannot satisfy a field assertion.
+* **Judged by JMESPath truthiness**, so write a comparison. A bare `json.value` holds for any non-empty value. Assertions stack, each with its own message, and run after `reject-empty` and before `fail-when`. Inputs and `as` bindings are in scope as `$name`.
+* **Two calls at least**, else the build fails. One call has no independent read.
+* **One read, no collection.** It checks one call's answer. Paging a collection to diff it is outside the dialect, see [action limits](specverb-action-limits.md). The http dialect refuses the node at build time.
+
 ## deny-flag spellings
 
 `deny-flag "--no-verify"` once matched argv by exact string, so `git commit -n` walked past it (COI-1899). umbra holds no alias table for a wrapped binary, so a `deny-flag` states its other spellings, `aliases="-n"` or `aliases="a,b"`, or says there are none with `aliases="none"`. One that says neither fails when the guardfile parses, naming the flag. Every listed spelling is refused with the same text.

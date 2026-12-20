@@ -13,6 +13,6 @@ The cost is real and worth naming, because it lands hardest on the operations th
 What **is** expressible, and is usually the better guarantee:
 
 - **A pre-flight guard**, when the upstream computes the before-picture itself. Teable's `PUT /table/{tableId}/field/{fieldId}/plan` returns a calculation plan in one call, no pagination and no fan-out, so `plan` then `convert` with a `fail-when` over the plan is an ordinary two-step action. Refusal-before-damage beats recovery-after, and it needs none of what the grammar withholds.
-- **A read-back guard** over an independent GET, the shape `action comment issue` already uses: an ordered call sequence plus `fail-when` on a response the write did not produce.
+- **A read-back guard** over an independent GET, the shape `action comment issue` already uses: an ordered call sequence plus `fail-when` on a response the write did not produce. The exec dialect states it as [`read-back`](execverb.md#read-back).
 
 So before concluding a guard is impossible here, check whether the upstream offers a one-call answer. It often does, and the grammar's limit is not the API's.
