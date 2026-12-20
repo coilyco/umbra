@@ -117,6 +117,9 @@ type Grant struct {
 	AllowMeta       bool
 	AllowMetaReason string
 
+	// GateCases are the calls `umbra controls` runs to prove the gates above.
+	GateCases []GateCase
+
 	// Argv is the per-grant `argv` override: tokens appended after argv-prefix
 	// in place of Subcommand. ArgvSet marks an explicit (maybe empty) override.
 	Argv    []string
@@ -715,6 +718,9 @@ func (g Grant) validateShape() error {
 	if g.Sealed && !g.ArgvSet {
 		return fmt.Errorf("execverb: grant %q: `sealed` requires a pinned `argv` (nothing to seal without it; fail-closed)", g.subcommandLabel())
 	}
+	if err := g.validateGateCases(); err != nil {
+		return err
+	}
 	return g.validatePositionalSelectors()
 }
 
@@ -759,6 +765,8 @@ func (g *Grant) applyGrantChild(c *kdl.Node) error {
 		}
 		g.Gates = append(g.Gates, gs)
 		return nil
+	case "must-refuse", "must-admit":
+		return g.addGateCase(c)
 	case "when", "deny-when":
 		wc, err := parseWhen(c)
 		if err != nil {
@@ -766,12 +774,10 @@ func (g *Grant) applyGrantChild(c *kdl.Node) error {
 		}
 		g.Whens = append(g.Whens, wc)
 		return nil
-	case "allow-metacharacters":
-		return g.parseAllowMeta(c)
+	case "allow-metacharacters", "allow-operand":
+		return g.parseScreenExit(c)
 	case "argv", "embed", "sealed", "bin":
 		return g.applyGrantPin(c)
-	case "allow-operand":
-		return g.parseAllowOperand(c)
 	case "pin":
 		values := make([]string, 0, len(c.Arguments()))
 		for _, a := range c.Arguments() {
@@ -963,6 +969,14 @@ func countWrap(doc *kdl.Document) int {
 		}
 	}
 	return n
+}
+
+// parseScreenExit reads one of the two exits from the shell-metacharacter screen.
+func (g *Grant) parseScreenExit(c *kdl.Node) error {
+	if c.Name() == "allow-operand" {
+		return g.parseAllowOperand(c)
+	}
+	return g.parseAllowMeta(c)
 }
 
 // parseAllowMeta reads `allow-metacharacters { reason "..." }`. The reason is

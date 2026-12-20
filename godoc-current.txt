@@ -39,8 +39,9 @@ func Mount(root *cli.Command, cfg Config) error
     intermediate path groups the Guardfile names, mirroring specverb.Mount.
 
 func NegativeControls(ctx context.Context, gf *Guardfile) ([]negcontrol.Control, error)
-    NegativeControls invokes every `never run` and `withhold` in gf, spawning
-    nothing, then again with each removed. See docs/negative-controls.md.
+    NegativeControls invokes every `never run`, `withhold` and gate
+    case in gf, spawning nothing, then again with each removed. See
+    docs/negative-controls.md.
 
 func Occluded(bin string) (string, []string, error)
     Occluded is occlude for a caller outside the runner, such as the audit
@@ -75,6 +76,16 @@ TYPES
 type CaptureRunner func(ctx context.Context, bin string, argv, env []string) (stdout, stderr []byte, exitCode int, err error)
     CaptureRunner fires a step command and captures its output (unlike Runner,
     which streams). err is a spawn failure; a non-zero exit returns exitCode.
+
+type CaseEnv struct{ Name, Value string }
+    CaseEnv is one variable a case sets. Every other variable is cleared.
+
+type CaseFixture struct {
+	Kind   string // "dir", "file" or "symlink"
+	Path   string
+	Target string // symlink only
+}
+    CaseFixture is a file the case needs on disk, always under {tmp}.
 
 type Config struct {
 	// Guardfile is the parsed exec-dialect policy.
@@ -152,6 +163,17 @@ type FlagPin struct {
     FlagPin fixes one flag's value for a grant: umbra supplies it, and a caller
     passing a different value is refused. See docs/execverb.md.
 
+type GateCase struct {
+	Admit    bool // must-admit: the call has to reach the binary
+	Label    string
+	Gate     string // the gate it proves, empty only when the grant has exactly one
+	Env      []CaseEnv
+	Cwd      string
+	Argv     []string
+	Fixtures []CaseFixture
+}
+    GateCase is one `must-refuse` or `must-admit` child of a grant.
+
 type GateSpec struct {
 	Name     string   // registry key; consumers register their own gates
 	Patterns []string // gate-specific deny globs; empty = gate defaults
@@ -186,6 +208,9 @@ type Grant struct {
 	// AllowMetaReason is its mandatory why. docs/execverb-replacement.md.
 	AllowMeta       bool
 	AllowMetaReason string
+
+	// GateCases are the calls `umbra controls` runs to prove the gates above.
+	GateCases []GateCase
 
 	// Argv is the per-grant `argv` override: tokens appended after argv-prefix
 	// in place of Subcommand. ArgvSet marks an explicit (maybe empty) override.
@@ -371,6 +396,8 @@ type WithheldStub struct {
 	Subcommand  []string
 	Reason      string
 	Alternative []string
+	// Anywhere refuses the verb path wherever its words fall in argv.
+	Anywhere bool
 }
     WithheldStub is one deliberately-omitted verb, stated so it can be seen.
     See docs/execverb.md.
@@ -3332,7 +3359,7 @@ func Summarize(cs []Control) (held int, failed []string)
 TYPES
 
 type Control struct {
-	Kind        string // "never", "withhold", or "spec never"
+	Kind        string // "never", "withhold", "spec never", "gate refuse" or "gate admit"
 	Rule        string // the refused path, e.g. "config set"
 	Argv        []string
 	Refused     bool   // the shipped guardfile refused with this rule's own text
@@ -3340,6 +3367,10 @@ type Control struct {
 	Observed    string // what the shipped guardfile did
 	Without     string // what it did with the rule removed
 	Note        string // why it fails, when the generic wording would mislead
+
+	// Admits marks a must-admit case, which holds when the call reaches the binary.
+	Admits   bool
+	Admitted bool
 }
     Control is one rule's result.
 

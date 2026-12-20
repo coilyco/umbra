@@ -17,6 +17,7 @@ wrap example git {
 - **`argv <tokens...>`** - fixed fragments replacing the subcommand. **`embed`** compiles a file in and inserts its runtime path. **`sealed`** forbids trailing caller args. **`bin`** overrides the wrap binary for one leaf and does **not** inherit `argv-prefix`.
 - **Flag policy** - `deny-flag` (default-allow minus denials, see [deny-flag spellings](#deny-flag-spellings)) or `allow-flag` (strict allowlist).
 - **`when` / `deny-when <sel> matches <glob...>`** - argv guards. The selector is a flag name (`secret-id` reads `--secret-id`), `any-arg`, or `argN`. A flag selector reads every occurrence, since the wrapped tool takes the last: `when` needs all of them to match and `deny-when` refuses on any (COI-2977).
+- **`must-refuse` / `must-admit "<label>"`** - a call a gate of this grant has to refuse or admit, run by `umbra controls`. See [gate cases](negative-controls.md#gate-cases).
 - **`gate <name>`** - a registered preflight gate. Unknown names fail closed. umbra ships one, [`paths-within`](execverb-paths-within.md), for a path that must stay inside directories known only at run time. The registry is otherwise empty until a consumer registers more.
 - **`allow-operand "{}" ";" "+"`** - names whole argv words the shell-metacharacter gate skips, for `find -exec`. See [allow-operand](execverb-allow-operand.md).
 

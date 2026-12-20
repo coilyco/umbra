@@ -54,3 +54,14 @@ Two behaviors change under the pair:
 ## The limit
 
 Default-allow makes the boundary the thing you wrote down, rather than the thing you remembered to enumerate. That is a readability and maintenance win, and it is also strictly less containment: a verb upstream adds tomorrow is reachable tomorrow. Reach for it where the tool is broadly safe and the boundary is narrow. Where the tool is broadly dangerous, enumerate, and take the upkeep.
+
+## A withhold that survives global flags
+
+A `withhold` is matched by position, so a tool that takes global options before or between its verb words (`aws --region x ssm delete-parameter`) forwards the call past the stub. Add `match-anywhere` to the stub and the forward path refuses the call whenever the stub's words appear in order in argv, with anything between them, abbreviated global flags included.
+
+    withhold ssm delete-parameter {
+        match-anywhere
+        reason "a deleted parameter cannot be brought back"
+    }
+
+The match is by exact word, so a flag value that spells a withheld word also trips it. That errs toward refusing, and it needs `default-allow`, since a closed guardfile refuses every unnamed call already (COI-5452).
