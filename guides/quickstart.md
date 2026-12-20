@@ -7,7 +7,7 @@ will differ, while refusal text and exit codes are verbatim.
 
 ## What you need
 
-* **Homebrew or Scoop**, to install umbra itself.
+* **Homebrew or Scoop**, to install umbra. On Windows, run the `sh` in Git Bash.
 * **A working Go toolchain.** umbra generates a consumer binary and builds it,
   so `lock`, `build`, `run` and `install` all shell out to Go. Nothing in umbra
   demonstrates itself without a build. If `umbra lock` says `go.mod requires
