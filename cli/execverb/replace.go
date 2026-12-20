@@ -23,6 +23,13 @@ const IdentifyEnv = "UMBRA_IDENTIFY"
 // parseReplace reads `replace` or `replace "<name>"`, whose optional argument
 // overrides the name taken from the wrapped binary.
 func (gf *Guardfile) parseReplace(n *kdl.Node) error {
+	if n.Name() == "inherit-exit-status" {
+		if len(n.Arguments()) > 0 || len(n.Properties()) > 0 || len(n.Children().Nodes) > 0 {
+			return fmt.Errorf("execverb: `inherit-exit-status` takes no arguments or body (fail-closed)")
+		}
+		gf.InheritExit = true
+		return nil
+	}
 	if len(n.Properties()) > 0 {
 		return fmt.Errorf("execverb: `replace` takes no properties (fail-closed)")
 	}

@@ -37,6 +37,10 @@ type Guardfile struct {
 	// ahead of it on PATH. See docs/execverb-replacement.md.
 	Replace bool
 
+	// InheritExit makes a replacement exit with the wrapped tool's own status
+	// and print nothing for it. See docs/execverb-replacement.md.
+	InheritExit bool
+
 	// Occlude is the name a replacement is installed under, resolved at parse.
 	// Empty unless Replace is set.
 	Occlude string
@@ -107,6 +111,11 @@ type Grant struct {
 	Gates         []GateSpec
 	Whens         []WhenClause
 	Describe      string
+
+	// AllowMeta exempts this grant from the shell-metacharacter gate, and
+	// AllowMetaReason is its mandatory why. docs/execverb-replacement.md.
+	AllowMeta       bool
+	AllowMetaReason string
 
 	// GateCases are the calls `umbra controls` runs to prove the gates above.
 	GateCases []GateCase
@@ -279,8 +288,8 @@ func (gf *Guardfile) applyDescription(doc *kdl.Document) error {
 // validate enforces the cross-node invariants after every wrap child is applied:
 // `allow` inspect lists and exec/passthrough funnels are exclusive, fail-closed shapes.
 func (gf *Guardfile) validate() error {
-	if gf.Replace && len(gf.Allow) > 0 {
-		return fmt.Errorf("execverb: `replace` is mutually exclusive with `allow`: an inspect list mounts one funnel per binary and names no single binary to stand in for (fail-closed)")
+	if err := gf.validateReplace(); err != nil {
+		return err
 	}
 	if len(gf.Allow) > 0 {
 		if gf.Bin != "" {
@@ -364,7 +373,7 @@ func (gf *Guardfile) applyTailNode(n *kdl.Node) error {
 		}
 		gf.Withheld = append(gf.Withheld, w)
 		return nil
-	case "replace":
+	case "replace", "inherit-exit-status":
 		return gf.parseReplace(n)
 	case "default-allow":
 		da, err := parseDefaultAllow(n)
@@ -765,10 +774,10 @@ func (g *Grant) applyGrantChild(c *kdl.Node) error {
 		}
 		g.Whens = append(g.Whens, wc)
 		return nil
+	case "allow-metacharacters", "allow-operand":
+		return g.parseScreenExit(c)
 	case "argv", "embed", "sealed", "bin":
 		return g.applyGrantPin(c)
-	case "allow-operand":
-		return g.parseAllowOperand(c)
 	case "pin":
 		values := make([]string, 0, len(c.Arguments()))
 		for _, a := range c.Arguments() {
@@ -960,4 +969,46 @@ func countWrap(doc *kdl.Document) int {
 		}
 	}
 	return n
+}
+
+// parseScreenExit reads one of the two exits from the shell-metacharacter screen.
+func (g *Grant) parseScreenExit(c *kdl.Node) error {
+	if c.Name() == "allow-operand" {
+		return g.parseAllowOperand(c)
+	}
+	return g.parseAllowMeta(c)
+}
+
+// parseAllowMeta reads `allow-metacharacters { reason "..." }`. The reason is
+// mandatory: it states why this grant's argv is safe to forward unscreened.
+func (g *Grant) parseAllowMeta(c *kdl.Node) error {
+	if len(c.Arguments()) > 0 || len(c.Properties()) > 0 {
+		return fmt.Errorf("execverb: grant %q: `allow-metacharacters` takes a `reason` child, not arguments (fail-closed)", g.subcommandLabel())
+	}
+	if g.AllowMeta {
+		return fmt.Errorf("execverb: grant %q: duplicate `allow-metacharacters` (fail-closed)", g.subcommandLabel())
+	}
+	for _, n := range c.Children().Nodes {
+		if n.Name() != "reason" || len(n.Arguments()) != 1 || g.AllowMetaReason != "" {
+			return fmt.Errorf("execverb: grant %q: `allow-metacharacters` takes exactly one `reason \"...\"` (fail-closed)", g.subcommandLabel())
+		}
+		g.AllowMetaReason = n.Arguments()[0].String()
+	}
+	if g.AllowMetaReason == "" {
+		return fmt.Errorf("execverb: grant %q: `allow-metacharacters` needs a `reason`: it lifts the screen on this grant's argv, "+
+			"so the guardfile has to say why the wrapped tool never hands that argv to a shell (fail-closed)", g.subcommandLabel())
+	}
+	g.AllowMeta = true
+	return nil
+}
+
+// validateReplace refuses the `replace` shapes with no one binary to stand in for.
+func (gf *Guardfile) validateReplace() error {
+	if gf.InheritExit && !gf.Replace {
+		return fmt.Errorf("execverb: `inherit-exit-status` needs `replace`: only a tool standing in for another has to exit as it does (fail-closed)")
+	}
+	if gf.Replace && len(gf.Allow) > 0 {
+		return fmt.Errorf("execverb: `replace` is mutually exclusive with `allow`: an inspect list mounts one funnel per binary and names no single binary to stand in for (fail-closed)")
+	}
+	return nil
 }

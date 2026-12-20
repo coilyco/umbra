@@ -5,12 +5,14 @@ package execverb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/coilyco/umbra/cli/verb"
 	"github.com/coilyco/umbra/pkg/exitcode"
@@ -200,10 +202,12 @@ func wildcardLeaf(name string, gf *Guardfile, g Grant, wrap func(verb.Spec) cli.
 		Usage:           leafUsage(gf, g),
 		SkipFlagParsing: true,
 		Action: wrap(verb.Spec{
-			Name:       strings.Join(gf.Group, "."),
-			ArgsFunc:   argsFunc,
-			OnComplete: onComplete,
-			Action:     actionFor(gf, g, gates, run, host, providers),
+			Name:               strings.Join(gf.Group, "."),
+			SkipPolicy:         g.AllowMeta,
+			StampPolicySkipped: g.AllowMeta,
+			ArgsFunc:           argsFunc,
+			OnComplete:         onComplete,
+			Action:             actionFor(gf, g, gates, run, host, providers),
 		}),
 	}, nil
 }
@@ -278,10 +282,12 @@ func mountGrant(root *cli.Command, gf *Guardfile, g Grant, wrap func(verb.Spec) 
 		Usage:           leafUsage(gf, g),
 		SkipFlagParsing: true, // every arg passes through to the wrapped binary
 		Action: wrap(verb.Spec{
-			Name:       verbName,
-			ArgsFunc:   argsFunc,
-			OnComplete: onComplete,
-			Action:     actionFor(gf, g, gates, run, host, providers),
+			Name:               verbName,
+			SkipPolicy:         g.AllowMeta,
+			StampPolicySkipped: g.AllowMeta,
+			ArgsFunc:           argsFunc,
+			OnComplete:         onComplete,
+			Action:             actionFor(gf, g, gates, run, host, providers),
 		}),
 	})
 	return nil
@@ -334,10 +340,29 @@ func actionFor(gf *Guardfile, g Grant, gates []gateFunc, run Runner, host HostRe
 		defer unlinkAll(written)
 		argv := append(append(append([]string{}, gf.argvPrefixFor(g)...), g.executionArgv()...), resolved...)
 		if err := run(ctx, g.ExecBin(gf.Bin), argv, env); err != nil {
-			return exitcode.New(exitcode.UpstreamFailed, "upstream_failed", err, "the wrapped command failed")
+			return upstreamFailed(gf, err)
 		}
 		return nil
 	}
+}
+
+// upstreamFailed codes a wrapped command's failure, passing the tool's own exit
+// status through for a replacement that declared `inherit-exit-status`.
+func upstreamFailed(gf *Guardfile, err error) error {
+	var exited *exec.ExitError
+	if gf.InheritExit && errors.As(err, &exited) {
+		return &exitcode.ChildExit{Err: err, Status: childStatus(exited)}
+	}
+	return exitcode.New(exitcode.UpstreamFailed, "upstream_failed", err, "the wrapped command failed")
+}
+
+// childStatus is the status a shell would report: the exit code, or 128 plus the
+// signal that killed the child.
+func childStatus(e *exec.ExitError) int {
+	if ws, ok := e.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return 128 + int(ws.Signal())
+	}
+	return e.ExitCode()
 }
 
 // refused codes a Guardfile refusal as PolicyDenied, the one code audit logs as

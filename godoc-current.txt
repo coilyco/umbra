@@ -204,6 +204,11 @@ type Grant struct {
 	Whens         []WhenClause
 	Describe      string
 
+	// AllowMeta exempts this grant from the shell-metacharacter gate, and
+	// AllowMetaReason is its mandatory why. docs/execverb-replacement.md.
+	AllowMeta       bool
+	AllowMetaReason string
+
 	// GateCases are the calls `umbra controls` runs to prove the gates above.
 	GateCases []GateCase
 
@@ -275,6 +280,10 @@ type Guardfile struct {
 	// Replace installs the generated binary under the wrapped tool's own name,
 	// ahead of it on PATH. See docs/execverb-replacement.md.
 	Replace bool
+
+	// InheritExit makes a replacement exit with the wrapped tool's own status
+	// and print nothing for it. See docs/execverb-replacement.md.
+	InheritExit bool
 
 	// Occlude is the name a replacement is installed under, resolved at parse.
 	// Empty unless Replace is set.
@@ -431,6 +440,10 @@ type Spec struct {
 	// SkipPolicy disables the shell-metacharacter check for this verb. Set
 	// true only for pass-throughs whose argv goes straight through execve to
 	SkipPolicy bool
+
+	// StampPolicySkipped marks the audit row when a guardfile chose to skip the
+	// screen (`allow-metacharacters`), unlike a SkipPolicy with no argv to screen.
+	StampPolicySkipped bool
 
 	// OnComplete, if set, runs inside writer.Wrap after Action returns and
 	// before the audit record is appended. Receives a pointer to the record
@@ -2830,8 +2843,36 @@ func Of(err error) int
     Of returns the exit code err declares, or Generic when it declares none.
     A nil error is Success. See docs/architecture.md.
 
+func Quiet(err error) bool
+    Quiet reports whether err carries nothing the process should print, because
+    the wrapped tool already said it.
+
+func Status(err error) int
+    Status returns the exit status err asks the process to exit with:
+    a ChildExit's own, else the taxonomy code Of reports.
+
 
 TYPES
+
+type ChildExit struct {
+	Err    error
+	Status int
+}
+    ChildExit is a wrapped tool's own failure, read as UpstreamFailed by the
+    audit row and span while the process exits with the tool's status and prints
+    nothing.
+
+func (e *ChildExit) Code() int
+    Code is UpstreamFailed: the tool ran and failed.
+
+func (e *ChildExit) Error() string
+    Error returns the wrapped error's message.
+
+func (e *ChildExit) Kind() string
+    Kind is the stable token for UpstreamFailed.
+
+func (e *ChildExit) Unwrap() error
+    Unwrap returns the underlying cause.
 
 type Coded interface {
 	error

@@ -340,10 +340,12 @@ func main() {
 	err := run()
 	flushTelemetry()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "{{.Binary}}:", err)
+		if !exitcode.Quiet(err) {
+			fmt.Fprintln(os.Stderr, "{{.Binary}}:", err)
+		}
 		// The code the error declares, so an orchestrator can separate a policy
 		// refusal from a tool failure without parsing prose.
-		os.Exit(exitcode.Of(err))
+		os.Exit(exitcode.Status(err))
 	}
 }
 

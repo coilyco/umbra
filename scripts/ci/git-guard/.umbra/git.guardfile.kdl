@@ -1,0 +1,15 @@
+description "A seat's git refuses the spellings that skip a hook or rewrite a remote."
+
+wrap seat git {
+    exec git
+    replace
+    inherit-exit-status
+    can run "*" {
+        allow-metacharacters {
+            reason "git reads its argv without a shell"
+        }
+        gate git-guard {
+            footer "umbra git guard, COI-2724"
+        }
+    }
+}

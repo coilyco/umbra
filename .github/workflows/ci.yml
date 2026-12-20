@@ -29,6 +29,8 @@ jobs:
         run: go build ./...
       - name: go test
         run: go test -race -count=1 ./...
+      - name: git guard against a built binary
+        run: bash scripts/ci/git-guard-test.sh
       - name: godoc-current.txt up to date
         run: ./scripts/check-godoc-current.sh
       - name: go.mod tidy

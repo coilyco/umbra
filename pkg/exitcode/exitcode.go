@@ -107,3 +107,39 @@ func From(err error) Coded {
 	}
 	return nil
 }
+
+// ChildExit is a wrapped tool's own failure, read as UpstreamFailed by the audit
+// row and span while the process exits with the tool's status and prints nothing.
+type ChildExit struct {
+	Err    error
+	Status int
+}
+
+// Error returns the wrapped error's message.
+func (e *ChildExit) Error() string { return e.Err.Error() }
+
+// Unwrap returns the underlying cause.
+func (e *ChildExit) Unwrap() error { return e.Err }
+
+// Code is UpstreamFailed: the tool ran and failed.
+func (e *ChildExit) Code() int { return UpstreamFailed }
+
+// Kind is the stable token for UpstreamFailed.
+func (e *ChildExit) Kind() string { return "upstream_failed" }
+
+// Status returns the exit status err asks the process to exit with: a
+// ChildExit's own, else the taxonomy code Of reports.
+func Status(err error) int {
+	var c *ChildExit
+	if errors.As(err, &c) {
+		return c.Status
+	}
+	return Of(err)
+}
+
+// Quiet reports whether err carries nothing the process should print, because
+// the wrapped tool already said it.
+func Quiet(err error) bool {
+	var c *ChildExit
+	return errors.As(err, &c)
+}
