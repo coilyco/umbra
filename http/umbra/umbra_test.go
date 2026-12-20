@@ -884,3 +884,13 @@ func TestLegacyDiscoveryFindsYAMLAndTOMLGuardfiles(t *testing.T) {
 		t.Errorf("legacy members = %v, want %s", got, want)
 	}
 }
+
+func TestRelativeGuardfileIsInsideItsRelativeProjectRoot(t *testing.T) {
+	dir := t.TempDir()
+	writeMember(t, filepath.Join(dir, "proj"), "gh/gh.kdl", guardfileFixture)
+	t.Chdir(dir)
+
+	if _, err := loadGroup(Options{ProjectRoot: "proj", GuardfilePath: filepath.Join("proj", "gh", "gh.kdl")}); err != nil {
+		t.Fatalf("relative --guardfile under a relative --project-root: %v", err)
+	}
+}

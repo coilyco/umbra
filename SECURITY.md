@@ -21,7 +21,6 @@ umbra is a security-boundary framework. Issues here can have outsized impact on 
 - audit log entries that are unparseable, truncatable, or omittable by the wrapped action
 - scope-token bypasses (a read token executing a write action, etc)
 - `gittree.CheckClean` returning OK on a tree that does not reconstruct from git history
-- CONNECT-proxy allowlist bypasses in the `egress` package
 
 Out of scope (file as regular issues, not vulnerabilities):
 
