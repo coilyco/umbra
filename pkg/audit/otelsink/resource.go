@@ -3,11 +3,12 @@ package otelsink
 import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/resource"
-	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 )
 
 // resourceOf builds a resource from semconv attribute values, keeping the
-// variadic any-typed call in NewProvider off the semconv import surface.
+// variadic any-typed call in NewProvider off the semconv import surface. It
+// carries no schema URL: resource.Default() carries the SDK's own, and merging
+// two different ones is an error that would stop the provider building.
 func resourceOf(attrs []any) *resource.Resource {
 	kvs := make([]attribute.KeyValue, 0, len(attrs))
 	for _, a := range attrs {
@@ -15,5 +16,5 @@ func resourceOf(attrs []any) *resource.Resource {
 			kvs = append(kvs, kv)
 		}
 	}
-	return resource.NewWithAttributes(semconv.SchemaURL, kvs...)
+	return resource.NewSchemaless(kvs...)
 }

@@ -82,6 +82,28 @@ on a verb name, and they are **stable**: a consumer's dashboard queries them.
 The span is built from the record **after** redaction, so a sink can never carry
 a value the JSONL would not.
 
+## Wiring a generated binary
+
+A binary umbra generates installs the sink itself, from the environment alone.
+`otelsink.FromEnv` builds nothing unless `OTEL_EXPORTER_OTLP_ENDPOINT` (or the
+traces variant) is set, and `OTEL_SDK_DISABLED=true` or
+`OTEL_TRACES_EXPORTER=none` turns it off. Headers, such as an ingest key, come
+from `OTEL_EXPORTER_OTLP_HEADERS`, so no endpoint or key is ever a literal.
+
+- `UMBRA_OTEL_ATTR_ENV` maps attribute keys to the environment variables that
+  hold their values, `seat.name=SEAT_VAR,seat.role=ROLE_VAR`. The names are
+  config, so umbra carries none of a consumer's variables. Values resolve at
+  call time, and an unset variable adds no attribute. `host.name` defaults to
+  the hostname.
+- `UMBRA_OTEL_OK_SAMPLE` is the fraction of allowed calls exported, default
+  0.1, and `0` exports none. A refused or failed span is never sampled.
+
+Export is batched off the call. The process drains the exporter once at exit and
+waits at most `otelsink.FlushBudget`, 750ms, so an unreachable collector costs
+that bound and nothing else, with export errors discarded rather than printed.
+A replacement binary exits inside the library and does not flush, so it exports
+nothing yet.
+
 ## What is not here
 
 The operator dashboard umbra#6817 also asks for. It renders in a hosted

@@ -470,3 +470,31 @@ func TestRenderParamsRefusesAnUnplannedReplacementMember(t *testing.T) {
 		t.Fatal("a member declaring `replace` under a binary not planned as one must fail closed")
 	}
 }
+
+// A generated binary exports refusal spans when the environment names a
+// collector, and drains the exporter on every exit path that follows the audit
+// writer (umbra#6817). A binary that never wires FromEnv exports nothing.
+func TestRenderWiresTelemetryFromEnvAndFlushesOnExit(t *testing.T) {
+	gf, err := guardfile.Parse([]byte(fixture))
+	if err != nil {
+		t.Fatalf("parse fixture: %v", err)
+	}
+	out, err := Render(gf, "forgejo.guardfile.kdl")
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	src := string(out)
+	for _, want := range []string{
+		`otelsink.FromEnv(context.Background(), "ward-kdl", Version)`,
+		"w.Sinks = append(w.Sinks, sink)",
+		"var flushTelemetry = func() {}",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("generated source missing %q", want)
+		}
+	}
+	// main flushes before it exits, and unknownVerb flushes before its own exit.
+	if n := strings.Count(src, "flushTelemetry()"); n < 2 {
+		t.Errorf("flushTelemetry() called %d times, want main and unknownVerb", n)
+	}
+}

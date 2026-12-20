@@ -4,6 +4,7 @@ package otelsink
 
 import (
 	"context"
+	"math/rand/v2"
 	"time"
 
 	"github.com/coilyco/umbra/pkg/audit"
@@ -21,6 +22,12 @@ type Sink struct {
 	tracer trace.Tracer
 	// Now backstops a record with no timestamp; tests override it.
 	Now func() time.Time
+	// OKSample is the fraction of outcome-ok spans kept. Refused, failed and
+	// internal spans are always kept. Zero keeps every span, and a negative
+	// value drops every outcome-ok span.
+	OKSample float64
+	// Rand draws the sample; tests override it. Nil uses math/rand/v2.
+	Rand func() float64
 }
 
 // New returns a Sink emitting through tracer. A nil tracer makes Emit a no-op,
@@ -33,6 +40,9 @@ func New(tracer trace.Tracer) *Sink {
 // opens at the record's start and closes at start+duration rather than now.
 func (s *Sink) Emit(sp audit.Span) {
 	if s == nil || s.tracer == nil {
+		return
+	}
+	if !s.keep(sp) {
 		return
 	}
 	start := time.Unix(sp.StartUnix, 0)
@@ -52,6 +62,25 @@ func (s *Sink) Emit(sp audit.Span) {
 		span.SetStatus(codes.Ok, "")
 	}
 	span.End(trace.WithTimestamp(start.Add(time.Duration(sp.DurationMS) * time.Millisecond)))
+}
+
+// keep drops an allowed call the sample rejects. A refusal never reaches the
+// draw: the population a refusal board counts must be whole.
+func (s *Sink) keep(sp audit.Span) bool {
+	if s.OKSample == 0 || s.OKSample >= 1 {
+		return true
+	}
+	if sp.Attributes[audit.AttrOutcome] != audit.OutcomeOK {
+		return true
+	}
+	if s.OKSample < 0 {
+		return false
+	}
+	draw := s.Rand
+	if draw == nil {
+		draw = rand.Float64
+	}
+	return draw() < s.OKSample
 }
 
 func (s *Sink) now() time.Time {
