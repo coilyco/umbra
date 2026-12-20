@@ -7,6 +7,7 @@ code, enforced across two surfaces: `cli/` around subprocess exec, `http/` aroun
 (HTTP APIs and MCP servers alike).
 
 ## Start here
+- [Quickstart](../guides/quickstart.md) - shadow `git` with a binary that cannot push, in ten minutes.
 - [Getting started](getting-started.md) - install it, then watch a refusal.
 - [Features](FEATURES.md) - the inventory of what ships today.
 - [Demos](demos.md) - one verified, recorded demo per guardfile.

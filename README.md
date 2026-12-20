@@ -23,21 +23,24 @@ deliberate rather than unfinished. Validating argv and auditing every call does
 nothing to contain a process that is already running. Isolation is a container's
 job, and umbra is the gate in front of it.
 
-## Two ways in
+## Ways in
 
-**Generate the CLI.** `umbra` reads KDL policy plus committed locks out of a
+**Shadow a tool.** This is the main mode. A `replace` wrap builds a binary that
+is **installed under the wrapped tool's own name**, ahead of it on PATH, so a
+caller types `git commit` and the guardfile's grants are the whole `git` they
+can see. Everything else is not there, and a verb you withhold answers with the
+reason you wrote. `umbra install` places the binary and `umbra doctor` reports
+what it occludes, including the finding that never passes: a PATH shim is what
+a caller sees rather than what a caller can reach. The caller needs to know
+nothing about umbra. See [guides/quickstart.md](guides/quickstart.md) and
+[docs/execverb-replacement.md](docs/execverb-replacement.md).
+
+**Generate a CLI.** `umbra` reads KDL policy plus committed locks out of a
 `.umbra/` directory and builds a standalone guarded CLI with no hand-written
 Go, over three transports: an HTTP API from its OpenAPI contract, a wrapped
-binary, and an upstream MCP server. `--skills-out` also renders a native agent
-skill and a lazy command index.
-
-A wrapped binary may go one step further. A `replace` wrap is **installed under
-the wrapped tool's own name**, ahead of it on PATH, so a caller types `git
-commit` and the guardfile's grants are the whole `git` they can see. `umbra
-install` places it and `umbra doctor` reports what it occludes, including the
-finding that never passes: a PATH shim is what a caller sees rather than what a
-caller can reach. See
-[docs/execverb-replacement.md](docs/execverb-replacement.md).
+binary as a verb tree, and an upstream MCP server. `--skills-out` also renders
+a native agent skill and a lazy command index. Reach for this when the
+guarded surface should be a named tool of its own rather than a stand-in.
 
 **Import the primitives.** Every package stands alone if you are adding a
 boundary to an existing [urfave/cli](https://github.com/urfave/cli) v3 app.
