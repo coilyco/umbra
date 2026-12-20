@@ -472,25 +472,32 @@ func applyInlineGrantControlChild(d *Descriptor, c *kdl.Node) error {
 		return nil
 	case "set":
 		return applyInlineSet(d, c)
+	case "form-encoded":
+		return applyInlineFormEncoded(d, c)
 	case "fail-when":
-		if d.FailWhen != "" {
-			return fmt.Errorf("duplicate `fail-when` (fail-closed)")
-		}
-		expr, err := singleInlineArg(c, "fail-when")
-		if err != nil {
-			return err
-		}
-		if expr == "" {
-			return fmt.Errorf("`fail-when` needs a non-empty JMESPath expression")
-		}
-		if err := respfmt.Validate(expr); err != nil {
-			return fmt.Errorf("fail-when: %w", err)
-		}
-		d.FailWhen = expr
-		return nil
+		return applyInlineFailWhen(d, c)
 	default:
-		return fmt.Errorf("unknown node %q (want path | query | body | method | raw-response | set | fail-when | describe; fail-closed)", c.Name())
+		return fmt.Errorf("unknown node %q (want path | query | body | method | raw-response | form-encoded | set | fail-when | describe; fail-closed)", c.Name())
 	}
+}
+
+// applyInlineFailWhen reads the response postcondition, validated at load.
+func applyInlineFailWhen(d *Descriptor, c *kdl.Node) error {
+	if d.FailWhen != "" {
+		return fmt.Errorf("duplicate `fail-when` (fail-closed)")
+	}
+	expr, err := singleInlineArg(c, "fail-when")
+	if err != nil {
+		return err
+	}
+	if expr == "" {
+		return fmt.Errorf("`fail-when` needs a non-empty JMESPath expression")
+	}
+	if err := respfmt.Validate(expr); err != nil {
+		return fmt.Errorf("fail-when: %w", err)
+	}
+	d.FailWhen = expr
+	return nil
 }
 
 // validateGrant runs the cross-field checks a finished grant must pass.
@@ -503,6 +510,9 @@ func validateGrant(d Descriptor, verb, resource string, opts InlineOptions) erro
 	// A raw body is never decoded, so there is nothing for `returns` to prune.
 	if d.RawResponse && len(d.ReturnFields) > 0 {
 		return fmt.Errorf("opcore: can %s %s: `raw-response` cannot be combined with `returns`, which needs a decoded response (fail-closed)", verb, resource)
+	}
+	if err := validateFormEncoded(d); err != nil {
+		return fmt.Errorf("opcore: can %s %s: %w", verb, resource, err)
 	}
 	if err := validateSQLGrant(d, verb, resource); err != nil {
 		return err
@@ -546,7 +556,7 @@ func applyInlineRawResponse(d *Descriptor, c *kdl.Node) error {
 // checkOnceOnlyChildren refuses a repeated `method` or `raw-response`. Both
 // carry a meaningful zero, so neither is caught by an already-set field.
 func checkOnceOnlyChildren(n *kdl.Node, verb, resource string) error {
-	for _, once := range []string{"method", "raw-response", "graphql", "sql"} {
+	for _, once := range []string{"method", "raw-response", "form-encoded", "graphql", "sql"} {
 		if countChildren(n, once) > 1 {
 			return fmt.Errorf("opcore: can %s %s: duplicate `%s` (fail-closed)", verb, resource, once)
 		}

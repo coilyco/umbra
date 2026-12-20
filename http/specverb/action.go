@@ -719,10 +719,12 @@ func (rt *runtime) buildCallRequestDry(ctx context.Context, leaf opDescriptor, b
 		return "", "", nil, "", berr
 	}
 	url = base + opcore.FillPath(leaf.Path, b.PathVals) + qs
-	contentType = contentTypeJSON
 	// Through opcore so a preview cannot order the body modes differently from
 	// the request it is previewing.
 	body, err = opcore.AssembleBody(leaf, b.BodyObj)
+	if err == nil {
+		body, contentType, err = opcore.EncodeBody(leaf, body)
+	}
 	if err != nil {
 		return "", "", nil, "", exitcode.New(exitcode.Internal, "internal", err, "")
 	}

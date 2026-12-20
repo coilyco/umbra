@@ -1261,6 +1261,10 @@ func DestructiveVerb(verb string) bool
     DestructiveVerb reports whether a verb mutates irreversibly, so both the
     resolved and the inline source flag the same leaves. See docs/specverb.md.
 
+func EncodeBody(d Descriptor, body []byte) ([]byte, string, error)
+    EncodeBody turns an assembled JSON body into the bytes and content type the
+    descriptor declares. A caller assembling by hand runs it after AssembleBody.
+
 func FillPath(template string, values []string) string
     FillPath substitutes the i-th positional value into the i-th `{...}` slot.
     The caller has already enforced len(values) == number of slots.
@@ -1389,6 +1393,8 @@ type Descriptor struct {
 	// RawResponse marks a success response offering no JSON, written through
 	// untouched. See docs/specverb-request.md.
 	RawResponse bool
+	// Form sends the body form-encoded. See docs/opcore-body.md.
+	Form *FormEncoding
 	// MethodInferred marks a Method guessed from an unrecognised verb rather
 	// than looked up or stated. See docs/opcore-inline.md.
 	MethodInferred bool
@@ -1445,6 +1451,11 @@ func (f Field) QueryWireName() string
 
 func (f Field) TypeLabel() string
     TypeLabel renders the flag's type for help and describe output.
+
+type FormEncoding struct {
+	Indexed bool // arrays go as `key[0]=`, not a repeated `key=`
+}
+    FormEncoding declares a body sent as a form instead of JSON.
 
 type GraphQL struct {
 	Document  string  // the operation document, sent verbatim as `query`

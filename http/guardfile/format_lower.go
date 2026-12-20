@@ -545,6 +545,7 @@ func init() {
 		"message":      simple("message"),
 		"fail_when":    simple("fail-when"),
 		"raw_response": lowerFlag("raw-response"),
+		"form_encoded": lowerFormEncoded,
 		"query":        lowerInputs("query"),
 		"body":         lowerInputs("body"),
 		"fixed_body":   props("body"),
@@ -624,6 +625,14 @@ func hasGrantBody(m *omap) bool {
 		}
 	}
 	return false
+}
+
+// lowerFormEncoded takes true, or the array spelling "indexed" or "repeated".
+func lowerFormEncoded(w *writer, v any, where string) error {
+	if arrays, ok := v.(string); ok {
+		return w.leaf("form-encoded", nil, []kv{{"arrays", arrays}})
+	}
+	return lowerFlag("form-encoded")(w, v, where)
 }
 
 // lowerFlag writes a bare node when the value is true and nothing when false.
