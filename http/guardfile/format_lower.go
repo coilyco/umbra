@@ -238,7 +238,7 @@ func lowerInstructions(w *writer, v any, where string) error {
 	return nil
 }
 
-var withholdFields = map[string]fieldFn{"tool": skip, "reason": skip, "alternative": skip}
+var withholdFields = map[string]fieldFn{"tool": skip, "reason": skip, "alternative": skip, "match_anywhere": skip}
 
 func lowerWithhold(w *writer, v any, where string) error {
 	return each(v, where, func(m *omap, at string) error {
@@ -253,15 +253,16 @@ func lowerWithhold(w *writer, v any, where string) error {
 		if err != nil {
 			return err
 		}
-		_, hasReason := m.get("reason")
-		_, hasAlt := m.get("alternative")
-		closeBlock, err := w.node("withhold", words, nil, hasReason || hasAlt)
+		closeBlock, err := w.node("withhold", words, nil, len(m.keys) > 1)
 		if err != nil {
 			return err
 		}
-		for _, k := range []string{"reason", "alternative"} {
-			if val, ok := m.get(k); ok {
-				if err := simple(k)(w, val, at+"."+k); err != nil {
+		for _, child := range []struct {
+			key   string
+			lower fieldFn
+		}{{"reason", simple("reason")}, {"alternative", names("alternative")}, {"match_anywhere", lowerFlag("match-anywhere")}} {
+			if val, ok := m.get(child.key); ok {
+				if err := child.lower(w, val, at+"."+child.key); err != nil {
 					return err
 				}
 			}
@@ -308,6 +309,7 @@ func init() {
 		"provider":             lowerProviders,
 		"kdl":                  rawKDL,
 	}
+	addExecWrapFields()
 }
 
 func lowerWrap(w *writer, v any, where string) error {
@@ -549,6 +551,7 @@ func init() {
 		"set":          props("set"),
 		"kdl":          rawKDL,
 	}
+	addExecGrantFields()
 }
 
 // lowerGrants lowers a list of grants under one modal. An `override` reads
