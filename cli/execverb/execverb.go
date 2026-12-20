@@ -477,7 +477,8 @@ func evalWhen(ctx context.Context, wc WhenClause, g Grant, args []string, host H
 				return notAllowed(wc, g)
 			}
 		}
-		if len(values) == 0 {
+		// The flag has to be one the tool reads, not merely text in argv.
+		if !hasOwnFlag(args, "--"+wc.Selector, g.ValueFlags) && len(globalValues(globalsFrom(ctx), wc.Selector)) == 0 {
 			return notAllowed(wc, g)
 		}
 		return nil
