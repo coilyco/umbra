@@ -4,14 +4,10 @@
 package execverb
 
 import (
-	"context"
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 )
 
 const gateGitGuard = "git-guard"
@@ -24,6 +20,10 @@ var gitGlobalValueOpts = []string{"-C", "-c", "--git-dir", "--work-tree", "--nam
 // gitHookRunners are the verbs that run a repository hook, so --no-verify and a
 // moved core.hooksPath both skip something on them.
 var gitHookRunners = []string{"commit", "push", "merge", "rebase", "am", "cherry-pick", "revert", "pull"}
+
+// gitPlumbing are the verbs that write a commit or move a ref with no hook run, so
+// commit-tree plus update-ref is a commit that skips every hook.
+var gitPlumbing = []string{"commit-tree", "update-ref", "fast-import"}
 
 // gitLongValue and gitShortValue list the options of commit and push that take
 // a value, so a value is never read as a flag.
@@ -40,9 +40,6 @@ var (
 	gitConfigReads     = []string{"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l", "--unset", "--unset-all", "--show-origin", "--default"}
 	gitConfigValueOpts = []string{"--file", "-f", "--blob", "--type", "--default"}
 )
-
-// gitProbeTimeout bounds each question put to git itself.
-const gitProbeTimeout = 10 * time.Second
 
 type gitGuard struct{ footer string }
 
@@ -64,15 +61,7 @@ func buildGitGuard(gs GateSpec) (gateFunc, error) {
 // check refuses with "<reason> is denied (<footer>)", the wording the retired
 // Python guard printed, so a caller's grep still finds it.
 func (g gitGuard) check(argv []string) error {
-	reason := gitRefusal(argv, os.Environ())
-	if reason == "" {
-		options, sub, _ := splitGitVerb(argv)
-		if slices.Contains(gitHookRunners, sub) {
-			if escaped := hooksPathEscape(options); escaped != "" {
-				reason = fmt.Sprintf("an effective core.hooksPath of '%s', outside the work tree", escaped)
-			}
-		}
-	}
+	reason := judgeGit(argv, os.Environ(), 0)
 	if reason == "" {
 		return nil
 	}
@@ -80,6 +69,28 @@ func (g gitGuard) check(argv []string) error {
 		return fmt.Errorf("%s is denied", reason)
 	}
 	return fmt.Errorf("%s is denied (%s)", reason, g.footer)
+}
+
+// judgeGit is the reason a call is refused, or "": argv and environment first, then
+// what only git can say (gate_gitguard_probe.go).
+func judgeGit(argv, environ []string, depth int) string {
+	if reason := gitRefusal(argv, environ); reason != "" {
+		return reason
+	}
+	options, sub, args := splitGitVerb(argv)
+	if sub == "" {
+		return ""
+	}
+	ask := newGitAsk(options)
+	if slices.Contains(gitHookRunners, sub) {
+		if escaped := hooksPathEscape(ask); escaped != "" {
+			return fmt.Sprintf("an effective core.hooksPath of '%s', outside the work tree", escaped)
+		}
+	}
+	if sub == "push" {
+		return forcingPushConfig(ask)
+	}
+	return aliasRefusal(ask, options, sub, args, environ, depth)
 }
 
 // splitGitVerb splits one call into the options before the verb, the verb
@@ -118,6 +129,9 @@ func gitRefusal(argv, environ []string) string {
 		if written := refusedConfigWrite(args); written != "" {
 			return "a write to " + written
 		}
+	}
+	if slices.Contains(gitPlumbing, sub) {
+		return fmt.Sprintf("`%s`, which writes a commit or ref without running a hook,", sub)
 	}
 	if found := gitHit(sub, args); found != "" {
 		return fmt.Sprintf("%s on `%s`", found, sub)
@@ -207,7 +221,19 @@ func refusedConfigWrite(args []string) string {
 	if isMirrorKey(positional[0]) && !slices.Contains([]string{"false", "no", "off", "0"}, strings.ToLower(positional[1])) {
 		return positional[0]
 	}
+	if strings.HasPrefix(strings.ToLower(positional[0]), "alias.") {
+		return positional[0]
+	}
+	if isPushKey(positional[0]) && riskyRefspec(positional[1]) != "" {
+		return positional[0] + " as " + riskyRefspec(positional[1])
+	}
 	return ""
+}
+
+// isPushKey: remote.<name>.push is the refspec a bare `git push` sends.
+func isPushKey(key string) bool {
+	key = strings.ToLower(key)
+	return strings.HasPrefix(key, "remote.") && strings.HasSuffix(key, ".push")
 }
 
 // configPositionals are a config call's operands, skipping the options that take a value.
@@ -259,16 +285,28 @@ func gitHit(sub string, args []string) string {
 		}
 	}
 	if sub == "push" {
-		return forcingRefspec(operands)
+		return firstRiskyRefspec(operands)
 	}
 	return ""
 }
 
-// forcingRefspec names the first `+refspec` operand, which forces the push.
-func forcingRefspec(operands []string) string {
+// riskyRefspec names a refspec that forces a push (+) or deletes a remote ref (a
+// leading colon), or "".
+func riskyRefspec(refspec string) string {
+	switch {
+	case strings.HasPrefix(refspec, "+"):
+		return "the forcing refspec " + refspec
+	case strings.HasPrefix(refspec, ":"):
+		return "the deleting refspec " + refspec
+	}
+	return ""
+}
+
+// firstRiskyRefspec is the first operand that forces or deletes.
+func firstRiskyRefspec(operands []string) string {
 	for _, o := range operands {
-		if strings.HasPrefix(o, "+") {
-			return "the forcing refspec " + o
+		if found := riskyRefspec(o); found != "" {
+			return found
 		}
 	}
 	return ""
@@ -284,6 +322,10 @@ func gitLongHit(sub, arg string) (found string, takesNext bool) {
 		return name, false
 	case sub == "push" && abbreviates(name, "--mirror", len("--m")):
 		return "--mirror", false
+	case sub == "push" && abbreviates(name, "--delete", len("--de")):
+		return "--delete", false
+	case sub == "push" && abbreviates(name, "--prune", len("--pru")):
+		return "--prune", false
 	}
 	return "", !hasValue && slices.Contains(gitLongValue[sub], name)
 }
@@ -297,47 +339,11 @@ func gitBundleHit(sub, arg string) (found string, takesNext bool) {
 			return "-n", false
 		case sub == "push" && char == 'f':
 			return "-f", false
+		case sub == "push" && char == 'd':
+			return "-d", false
 		case strings.ContainsRune(gitShortValue[sub], char):
 			return "", pos == len(arg)-2
 		}
 	}
 	return "", false
-}
-
-// hooksPathEscape is the effective core.hooksPath when it leaves the work tree,
-// else "". It asks git itself, so every config source counts (execverb-replacement.md).
-func hooksPathEscape(options []string) string {
-	bin, env, err := Occluded("git")
-	if err != nil {
-		return ""
-	}
-	environ := append(os.Environ(), env...)
-	ask := func(argv ...string) string {
-		ctx, cancel := context.WithTimeout(context.Background(), gitProbeTimeout)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, bin, append(append([]string{}, options...), argv...)...) //nolint:gosec // bin is the resolved git this replacement fronts
-		cmd.Env = environ
-		out, err := cmd.Output()
-		if err != nil {
-			return ""
-		}
-		return strings.TrimSpace(string(out))
-	}
-	value := ask("config", "--type=path", "--get", "core.hooksPath")
-	if value == "" {
-		return ""
-	}
-	top := ask("rev-parse", "--show-toplevel")
-	if top == "" {
-		return ""
-	}
-	top = realpathLoose(top)
-	where := value
-	if !filepath.IsAbs(where) {
-		where = filepath.Join(top, where)
-	}
-	if withinAny(realpathLoose(where), []string{top}) {
-		return ""
-	}
-	return value
 }
