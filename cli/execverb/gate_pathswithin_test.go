@@ -235,6 +235,38 @@ func TestPathsWithinFind(t *testing.T) {
 	}
 }
 
+func TestPathsWithinFindExecAllowList(t *testing.T) {
+	inside, outside := shadow(t)
+	gate := gateFor(t, `operands "find"; root-env "TEST_FS_ROOTS"; exec-allow "test"; exec-allow "grep"`)
+	for _, argv := range [][]string{
+		{inside, "-exec", "rm", "-rf", outside, ";"},
+		{inside, "-maxdepth", "0", "-exec", "/usr/bin/rm", "-rf", outside, ";"},
+		{inside, "-execdir", "mv", "a", outside, ";"},
+		{inside, "-exec", "cp", "/dev/null", outside + "/d", ";"},
+		{inside, "-ok", "find", outside, "-delete", ";"},
+		{inside, "-exec", "/usr/bin/test", "-e", "{}", ";"},
+		{inside, "-exec"},
+		{inside, "-exec", "{}", ";"},
+	} {
+		if err := gate(argv); err == nil {
+			t.Errorf("find %v should be refused: its command is not on the allow list", argv)
+		}
+	}
+	for _, argv := range [][]string{
+		{inside, "-exec", "test", "-e", "{}", ";"},
+		{inside, "-name", "x", "-execdir", "grep", "-l", "y", "{}", "+"},
+		{inside, "-delete"},
+	} {
+		if err := gate(argv); err != nil {
+			t.Errorf("find %v should pass: %v", argv, err)
+		}
+	}
+	open := gateFor(t, `operands "find"; root-env "TEST_FS_ROOTS"`)
+	if err := open([]string{inside, "-exec", "rm", "{}", ";"}); err != nil {
+		t.Errorf("without exec-allow, -exec stays unchecked: %v", err)
+	}
+}
+
 func TestPathsWithinOperandParsing(t *testing.T) {
 	cases := []struct {
 		kind string
@@ -261,12 +293,13 @@ func TestPathsWithinOperandParsing(t *testing.T) {
 
 func TestPathsWithinMisconfigurationFailsTheBuild(t *testing.T) {
 	cases := map[string]string{
-		"no operands":     `root-env "X"`,
-		"bad operands":    `operands "everything"; root-env "X"`,
-		"no root source":  `operands "positional"`,
-		"unknown option":  `operands "positional"; root-env "X"; roots "Y"`,
-		"two operands":    `operands "positional"; operands "find"; root-env "X"`,
-		"pattern is text": `operands "positional"; root-env "X"; pattern "*"`,
+		"no operands":         `root-env "X"`,
+		"bad operands":        `operands "everything"; root-env "X"`,
+		"no root source":      `operands "positional"`,
+		"unknown option":      `operands "positional"; root-env "X"; roots "Y"`,
+		"two operands":        `operands "positional"; operands "find"; root-env "X"`,
+		"pattern is text":     `operands "positional"; root-env "X"; pattern "*"`,
+		"exec-allow off find": `operands "positional"; root-env "X"; exec-allow "test"`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {

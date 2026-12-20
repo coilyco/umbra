@@ -24,6 +24,7 @@ wrap rm {
 * **`root-env`** - a variable holding a `:`-separated list of allowed directories. Repeatable.
 * **`root-parent-env`** - a variable holding one directory, whose parent is allowed. A shadow holds `projects/`, `home/` and `seat/` side by side, and the variable names only `projects/`. Repeatable.
 * **`root`** - a fixed directory, counted only when it exists. `{uid}` expands to the numeric uid. Repeatable.
+* **`exec-allow`** - for `find` only. The commands a `-exec`, `-execdir`, `-ok` or `-okdir` may run, each a bare word, so `rm`, `/usr/bin/rm`, `cp` and a nested `find` are refused. The replaced tool's child runs with the shim directory stripped from PATH, which is why `-exec rm` would otherwise reach the real `rm`. Leave it out and `-exec` is unchecked. Repeatable.
 * **`reason`** - appended to the refusal, so the recovery rides with the message.
 
 At least one of `root-env` and `root-parent-env` is required, and anything unknown fails the build. A gate that no variable could switch on would never fire.
@@ -37,7 +38,7 @@ At least one of `root-env` and `root-parent-env` is required, and anything unkno
 
 ## What it does not do
 
-* **It reads argv, and argv is the only thing it sees.** Shell redirection, `cp`, `tee`, `dd of=`, `rsync --delete`, `git clean`, and an interpreter calling `unlink` never pass through it. The `find` arguments after `-exec` run a command the gate cannot read.
+* **It reads argv, and argv is the only thing it sees.** Shell redirection, `cp`, `tee`, `dd of=`, `rsync --delete`, `git clean`, and an interpreter calling `unlink` never pass through it. The `find` arguments after `-exec` run a command the gate cannot read, unless `exec-allow` restricts which one.
 * **It is a replacement's gate, so it is UX over an enforcement floor umbra does not own.** `/bin/rm` walks around a shim, as [the replacement doc](execverb-replacement.md) says.
 * **Its refusals are proved by [gate cases](negative-controls.md#gate-cases).** A gate's answer depends on the environment it runs in, so the guardfile carries `must-refuse` and `must-admit` cases that state the environment, and `umbra controls` fails when the gate is widened or narrowed past them.
 
