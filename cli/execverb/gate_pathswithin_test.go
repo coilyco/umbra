@@ -347,6 +347,9 @@ func TestPathsWithinMisconfigurationFailsTheBuild(t *testing.T) {
 		"two operands":        `operands "positional"; operands "find"; root-env "X"`,
 		"pattern is text":     `operands "positional"; root-env "X"; pattern "*"`,
 		"exec-allow off find": `operands "positional"; root-env "X"; exec-allow "test"`,
+		"absolute protect":    `operands "positional"; root-env "X"; protect "/.git/hooks"`,
+		"dotdot protect":      `operands "positional"; root-env "X"; protect ".git/../hooks"`,
+		"empty protect":       `operands "positional"; root-env "X"; protect ""`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -441,5 +444,49 @@ func TestPathsWithinFindFiles0FromHidesItsStartPoints(t *testing.T) {
 	}
 	if err := find([]string{"-files0-from", "list", "-print"}); err != nil {
 		t.Errorf("a find that only reads must pass, got %v", err)
+	}
+}
+
+func TestPathsWithinProtectsARunOfComponents(t *testing.T) {
+	inside, _ := shadow(t)
+	repo := filepath.Join(inside, "repo")
+	for _, d := range []string{filepath.Join(repo, ".git", "hooks"), filepath.Join(repo, ".gitx", "hooks"), filepath.Join(repo, "docs")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(repo, ".git", "hooks"), filepath.Join(inside, "h")); err != nil {
+		t.Fatal(err)
+	}
+	gate := gateFor(t, `operands "positional-and-target"; root-env "TEST_FS_ROOTS"; protect ".git/hooks"`)
+	hook := filepath.Join(repo, ".git", "hooks", "pre-commit")
+	for _, tc := range []struct {
+		name string
+		argv []string
+		ok   bool
+	}{
+		{"a hook file", []string{hook}, false},
+		{"the hooks directory", []string{filepath.Join(repo, ".git", "hooks")}, false},
+		{"a file made there", []string{filepath.Join(repo, ".git", "hooks", "new")}, false},
+		{"the git directory, which holds them", []string{filepath.Join(repo, ".git")}, false},
+		{"a mixed-case spelling", []string{filepath.Join(repo, ".GIT", "Hooks", "x")}, false},
+		{"a link to the hooks directory, below it", []string{filepath.Join(inside, "h", "pre-commit")}, false},
+		{"a move out of it", []string{hook, filepath.Join(repo, "docs")}, false},
+		{"a move into it", []string{filepath.Join(repo, "docs"), hook}, false},
+		{"a target directory in it", []string{"-t", filepath.Join(repo, ".git", "hooks"), filepath.Join(repo, "docs")}, false},
+		{"a path sharing a prefix", []string{filepath.Join(repo, ".gitx", "hooks")}, true},
+		{"a sibling named hooks", []string{filepath.Join(repo, "hooks")}, true},
+		{"the link itself", []string{filepath.Join(inside, "h")}, true},
+		{"an ordinary file", []string{filepath.Join(repo, "docs", "a.md")}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := gate(tc.argv)
+			if tc.ok && err != nil {
+				t.Fatalf("want pass, got %v", err)
+			}
+			if !tc.ok && (err == nil || !strings.Contains(err.Error(), "a protected path")) {
+				t.Fatalf("want a protected-path refusal, got %v", err)
+			}
+		})
 	}
 }

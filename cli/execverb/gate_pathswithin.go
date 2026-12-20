@@ -37,7 +37,8 @@ type pathsWithin struct {
 	parentEnv []string
 	fixed     []string
 	reason    string
-	execAllow []string // the commands a find -exec may run; nil leaves -exec unchecked
+	execAllow []string   // the commands a find -exec may run; nil leaves -exec unchecked
+	protect   [][]string // path component runs no operand may name or sit under
 }
 
 // buildPathsWithin reads the gate's options. Every misconfiguration fails the
@@ -87,6 +88,11 @@ func pathsWithinOptions(options map[string][]string) (pathsWithin, error) {
 			g.fixed = values
 		case "exec-allow":
 			g.execAllow = values
+		case "protect":
+			var err error
+			if g.protect, err = parseProtect(values); err != nil {
+				return g, err
+			}
 		default:
 			return g, fmt.Errorf("%s: unknown node %q", gatePathsWithin, key)
 		}
@@ -114,14 +120,21 @@ func (g pathsWithin) check(argv []string) error {
 			resolved = realpathLoose(operand)
 		}
 		if len(roots) == 0 || !withinAny(resolved, roots) {
-			msg := fmt.Sprintf("%q is outside the directories this call may touch", operand)
-			if g.reason != "" {
-				msg += ": " + g.reason
-			}
-			return fmt.Errorf("%s", msg)
+			return g.refuse(fmt.Sprintf("%q is outside the directories this call may touch", operand))
+		}
+		if run := g.protectedRun(resolved); run != "" {
+			return g.refuse(fmt.Sprintf("%q is %s, a protected path", operand, run))
 		}
 	}
 	return nil
+}
+
+// refuse is the policy refusal, with the guardfile's reason appended.
+func (g pathsWithin) refuse(msg string) error {
+	if g.reason != "" {
+		msg += ": " + g.reason
+	}
+	return fmt.Errorf("%s", msg)
 }
 
 // findRefusal names why a find cannot be checked, or is "" when it can.
