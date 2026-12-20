@@ -40,3 +40,22 @@ At least one of `root-env` and `root-parent-env` is required, and anything unkno
 * **It reads argv, and argv is the only thing it sees.** Shell redirection, `cp`, `tee`, `dd of=`, `rsync --delete`, `git clean`, and an interpreter calling `unlink` never pass through it. The `find` arguments after `-exec` run a command the gate cannot read.
 * **It is a replacement's gate, so it is UX over an enforcement floor umbra does not own.** `/bin/rm` walks around a shim, as [the replacement doc](execverb-replacement.md) says.
 * **Its refusals are proved by [gate cases](negative-controls.md#gate-cases).** A gate's answer depends on the environment it runs in, so the guardfile carries `must-refuse` and `must-admit` cases that state the environment, and `umbra controls` fails when the gate is widened or narrowed past them.
+
+## A sibling gate: `array-bound`
+
+The exec twin of the http dialect's `min-items` and `max-items`, for a call whose **count** is the hazard rather than its paths. It refuses a call whose operands, or whose repeats of one flag, fall outside an inclusive range.
+
+```kdl
+can run "*" {
+    gate array-bound { operands "positional"; max-items "3"; reason "delete in batches of three" }
+    must-refuse "four operands" { argv "a" "b" "c" "d" }
+    must-admit "three operands" { argv "a" "b" "c" }
+}
+```
+
+* **`operands "positional"`** counts every non-flag word, `--` aware, the same reading as `paths-within`. **`flag "--label"`** counts each `--label v` and `--label=v` instead. Name exactly one. A flag is counted by its exact spelling, so a short-flag bundle is not read.
+* **`min-items`, `max-items`** are whole numbers of zero or more, and at least one is required. `max-items "0"` forbids the thing outright. A range with min above max fails the build.
+* **A value-taking flag's value is an operand.** The gate sees argv only, so count that flag with `flag` instead, or keep `operands` for tools whose flags are boolean.
+* **Refusal** is `policy_denied` and names the subject and the count: `operands has 4 items, more than the maximum 3`, then `reason` if set. Every misconfiguration fails the build rather than yielding a bound that cannot refuse.
+
+Its refusals are proved by [gate cases](negative-controls.md#gate-cases), so a bound that was widened or removed fails its `must-refuse`, and one narrowed past a call it has to allow fails its `must-admit`.

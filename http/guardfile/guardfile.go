@@ -178,6 +178,13 @@ type Collect struct {
 	Cache string
 }
 
+// ReadBack is one `read-back "<jmespath>" message="<why>"` assertion: what must
+// be true of the final response, so an unreadable result is a refusal.
+type ReadBack struct {
+	Expr    string
+	Message string // "" takes the expression itself as the reason
+}
+
 // Action is a named composite verb: exactly one of Poll, Calls, or Collect, plus
 // an optional FailWhen exit. See specverb-actions.md.
 type Action struct {
@@ -192,6 +199,10 @@ type Action struct {
 	// RejectEmpty refuses an action that answered with nothing. Exec dialect
 	// only, refused at build time over http. See docs/execverb-occlusion.md.
 	RejectEmpty bool
+
+	// ReadBacks are the assertions that must hold over the final response, in
+	// order. Exec dialect only, refused over http. See docs/execverb.md.
+	ReadBacks []ReadBack
 
 	// MountVerb/MountResource: the two-arg `action <verb> <resource>` mount form
 	// shadows that leaf path. Empty for `action <name>`. See specverb-actions.md.
@@ -994,6 +1005,8 @@ func applyActionChild(act *Action, c *kdl.Node) error {
 		return nil
 	case "reject-empty":
 		return applyRejectEmpty(act, c)
+	case "read-back":
+		return applyReadBack(act, c)
 	default:
 		return applyActionStep(act, c)
 	}
@@ -1010,6 +1023,24 @@ func applyRejectEmpty(act *Action, c *kdl.Node) error {
 		return fmt.Errorf("guardfile: action %q: duplicate `reject-empty`", act.Name)
 	}
 	act.RejectEmpty = true
+	return nil
+}
+
+// applyReadBack reads one `read-back "<expr>"` node. `message` is its only
+// property, and an unknown one fails closed.
+func applyReadBack(act *Action, c *kdl.Node) error {
+	expr, err := singleArg(c)
+	if err != nil {
+		return fmt.Errorf("guardfile: action %q: read-back: %w", act.Name, err)
+	}
+	rb := ReadBack{Expr: expr}
+	for k, v := range c.Properties() {
+		if k != "message" {
+			return fmt.Errorf("guardfile: action %q: read-back: unknown property %q (want message; fail-closed)", act.Name, k)
+		}
+		rb.Message = v.String()
+	}
+	act.ReadBacks = append(act.ReadBacks, rb)
 	return nil
 }
 

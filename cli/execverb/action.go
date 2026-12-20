@@ -74,6 +74,8 @@ type execAction struct {
 	FailWhen string
 	// RejectEmpty refuses an answer carrying nothing; see rejectempty.go.
 	RejectEmpty bool
+	// ReadBacks must hold over the final response; see readback.go.
+	ReadBacks []guardfile.ReadBack
 }
 
 // resolveExecActions resolves every declared action against the named grants,
@@ -100,7 +102,7 @@ func resolveExecAction(gf *Guardfile, a guardfile.Action) (execAction, error) {
 		Name:     a.Name,
 		VerbName: strings.Join(gf.Group, ".") + ".action." + a.Name,
 		Describe: a.Describe, Inputs: a.Inputs, FailWhen: a.FailWhen,
-		RejectEmpty: a.RejectEmpty,
+		RejectEmpty: a.RejectEmpty, ReadBacks: a.ReadBacks,
 	}
 	bound := map[string]bool{}
 	for i, call := range a.Calls {
@@ -137,7 +139,7 @@ func validateExecActionHeader(a guardfile.Action) (map[string]bool, error) {
 			return nil, fmt.Errorf("execverb: action %q: fail-when: %w", a.Name, err)
 		}
 	}
-	return inputNames, nil
+	return inputNames, validateReadBacks(a)
 }
 
 // resolveExecStep resolves one call step onto a granted exec leaf with

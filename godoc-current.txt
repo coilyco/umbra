@@ -546,6 +546,10 @@ type Action struct {
 	// only, refused at build time over http. See docs/execverb-occlusion.md.
 	RejectEmpty bool
 
+	// ReadBacks are the assertions that must hold over the final response, in
+	// order. Exec dialect only, refused over http. See docs/execverb.md.
+	ReadBacks []ReadBack
+
 	// MountVerb/MountResource: the two-arg `action <verb> <resource>` mount form
 	// shadows that leaf path. Empty for `action <name>`. See specverb-actions.md.
 	MountVerb     string
@@ -782,6 +786,13 @@ type QueryAuthParam struct {
 }
     QueryAuthParam is one secret of the query-param scheme: a query parameter
     Name whose value is read from the named value source.
+
+type ReadBack struct {
+	Expr    string
+	Message string // "" takes the expression itself as the reason
+}
+    ReadBack is one `read-back "<jmespath>" message="<why>"` assertion: what
+    must be true of the final response, so an unreadable result is a refusal.
 
 type Restriction struct {
 	Param string

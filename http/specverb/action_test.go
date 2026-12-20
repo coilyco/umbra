@@ -744,3 +744,13 @@ func TestActionRejectEmptyIsRefusedOverHTTP(t *testing.T) {
 		t.Errorf("error = %v, want it to name `reject-empty`", err)
 	}
 }
+
+// TestActionReadBackIsRefusedOverHTTP: same reason as reject-empty above.
+func TestActionReadBackIsRefusedOverHTTP(t *testing.T) {
+	gf := ciWatchGuardfile(t)
+	gf.Actions[0].ReadBacks = []guardfile.ReadBack{{Expr: "ok"}}
+	_, err := Build(Config{Guardfile: gf, Spec: actionSpec(t)})
+	if err == nil || !strings.Contains(err.Error(), "read-back") {
+		t.Fatalf("error = %v, want `read-back` refused and named", err)
+	}
+}

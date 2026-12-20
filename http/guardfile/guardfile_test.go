@@ -519,6 +519,8 @@ func TestParseActionFailsClosed(t *testing.T) {
 		"unknown poll node":      hdr + `action a { poll list tasks { until "x"; every "1s"; timeout "1m"; as r; bogus "x" } } }`,
 		"reject-empty with arg":  hdr + `action a { reject-empty "x"; poll list tasks { until "x"; every "1s"; timeout "1m"; as r } } }`,
 		"reject-empty with prop": hdr + `action a { reject-empty k="v"; poll list tasks { until "x"; every "1s"; timeout "1m"; as r } } }`,
+		"read-back no expr":      hdr + `action a { read-back; poll list tasks { until "x"; every "1s"; timeout "1m"; as r } } }`,
+		"read-back bad property": hdr + `action a { read-back "x" why="y"; poll list tasks { until "x"; every "1s"; timeout "1m"; as r } } }`,
 		"duplicate reject-empty": hdr + `action a { reject-empty; reject-empty; poll list tasks { until "x"; every "1s"; timeout "1m"; as r } } }`,
 	}
 	for name, src := range cases {

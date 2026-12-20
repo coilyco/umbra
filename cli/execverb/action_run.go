@@ -174,7 +174,7 @@ func execStepResponse(stdout, stderr []byte, code int) map[string]any {
 			kv[k] = v
 		}
 	}
-	return map[string]any{
+	resp := map[string]any{
 		"exit_code": float64(code),
 		"ok":        code == 0,
 		"stdout":    out,
@@ -182,6 +182,13 @@ func execStepResponse(stdout, stderr []byte, code int) map[string]any {
 		"last_line": lastNonEmptyLine(out),
 		"kv":        kv,
 	}
+	// JMESPath cannot parse a string, so `json` is how a predicate reads a
+	// structured answer. It is absent unless stdout is one JSON document.
+	var doc any
+	if json.Unmarshal(stdout, &doc) == nil {
+		resp["json"] = doc
+	}
+	return resp
 }
 
 // lastNonEmptyLine returns the final non-blank line of s, trimmed: the id
@@ -305,7 +312,11 @@ func runExecAction(ea execAction, runner *execStepRunner) cli.ActionFunc {
 		if err := applyRejectEmpty(ea, lastRaw); err != nil {
 			return err
 		}
-		return applyExecFailWhen(ea, lastRaw, stepflow.CondScope(jmesVars, bindings))
+		scope := stepflow.CondScope(jmesVars, bindings)
+		if err := applyReadBack(ea, lastRaw, scope); err != nil {
+			return err
+		}
+		return applyExecFailWhen(ea, lastRaw, scope)
 	}
 }
 
@@ -349,6 +360,9 @@ func renderExecActionPlan(ctx context.Context, c *cli.Command, ea execAction, st
 		return err
 	}
 	out := map[string]any{"action": ea.Name, "calls": calls}
+	if len(ea.ReadBacks) > 0 {
+		out["read_back"] = ea.ReadBacks
+	}
 	raw, err := json.Marshal(out)
 	if err != nil {
 		return exitcode.New(exitcode.Internal, "internal", err, "")
@@ -414,6 +428,9 @@ func execActionDescription(ea execAction) string {
 			fmt.Fprintf(&b, " (as %s)", s.As)
 		}
 		b.WriteString("\n")
+	}
+	for _, rb := range ea.ReadBacks {
+		fmt.Fprintf(&b, "\nExits non-zero unless: %s\n", rb.Expr)
 	}
 	if ea.FailWhen != "" {
 		fmt.Fprintf(&b, "\nExits non-zero when: %s\n", ea.FailWhen)
