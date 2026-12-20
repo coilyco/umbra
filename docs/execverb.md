@@ -18,6 +18,7 @@ wrap example git {
 - **Flag policy** - `deny-flag` (default-allow minus denials, see [deny-flag spellings](#deny-flag-spellings)) or `allow-flag` (strict allowlist).
 - **`when` / `deny-when <sel> matches <glob...>`** - argv guards. The selector is a flag name (`secret-id` reads `--secret-id`), `any-arg`, or `argN`. A flag selector reads every occurrence, since the wrapped tool takes the last: `when` needs all of them to match and `deny-when` refuses on any (COI-2977).
 - **`gate <name>`** - a registered preflight gate. Unknown names fail closed. umbra ships one, [`paths-within`](execverb-paths-within.md), for a path that must stay inside directories known only at run time. The registry is otherwise empty until a consumer registers more.
+- **`allow-operand "{}" ";" "+"`** - names whole argv words the shell-metacharacter gate skips, for `find -exec`. See [allow-operand](execverb-allow-operand.md).
 
 Unknown nodes fail closed. `execverb.Mount` mirrors `specverb.Mount`: one leaf per grant under `verb.Wrap`, `SkipFlagParsing` so caller args pass through after the check. The invocation is `bin + argv-prefix + (subcommand or argv) + caller args`.
 

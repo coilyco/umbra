@@ -5,10 +5,8 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 )
 
-// resourceOf builds a resource from semconv attribute values, keeping the
-// variadic any-typed call in NewProvider off the semconv import surface. It
-// carries no schema URL: resource.Default() carries the SDK's own, and merging
-// two different ones is an error that would stop the provider building.
+// resourceOf builds a resource from semconv attribute values, with no schema URL
+// because merging two different ones stops the provider building.
 func resourceOf(attrs []any) *resource.Resource {
 	kvs := make([]attribute.KeyValue, 0, len(attrs))
 	for _, a := range attrs {

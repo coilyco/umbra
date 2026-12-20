@@ -472,8 +472,7 @@ func TestRenderParamsRefusesAnUnplannedReplacementMember(t *testing.T) {
 }
 
 // A generated binary exports refusal spans when the environment names a
-// collector, and drains the exporter on every exit path that follows the audit
-// writer (umbra#6817). A binary that never wires FromEnv exports nothing.
+// collector, and drains the exporter on every exit path (umbra#6817).
 func TestRenderWiresTelemetryFromEnvAndFlushesOnExit(t *testing.T) {
 	gf, err := guardfile.Parse([]byte(fixture))
 	if err != nil {

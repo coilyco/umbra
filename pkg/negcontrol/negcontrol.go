@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/urfave/cli/v3"
 )
@@ -19,6 +20,7 @@ type Control struct {
 	LoadBearing bool   // removing the rule changed the observed outcome
 	Observed    string // what the shipped guardfile did
 	Without     string // what it did with the rule removed
+	Note        string // why it fails, when the generic wording would mislead
 }
 
 // Holds reports whether the control passes: refused by its own text, and
@@ -56,6 +58,29 @@ func Judge(kind, rule string, argv []string, got, without Outcome, want string, 
 	}
 }
 
+// JudgeExit builds a Control for a rule that opens an exit. It holds when argv
+// passes, an extra-byte variant is refused by want, and removing the exit refuses argv.
+func JudgeExit(kind, rule string, argv []string, admitted, variant, without Outcome, want string, denied int) Control {
+	c := Control{
+		Kind:        kind,
+		Rule:        rule,
+		Argv:        argv,
+		Refused:     !variant.Spawned && variant.Code == denied && strings.Contains(variant.Text, want),
+		LoadBearing: admitted.Spawned && without != admitted,
+		Observed:    admitted.String(),
+		Without:     without.String(),
+	}
+	switch {
+	case !admitted.Spawned:
+		c.Note = "the exit does not admit its own tokens"
+	case !c.Refused:
+		c.Note = "a token with extra bytes got past the gate: " + variant.String()
+	case !c.LoadBearing:
+		c.Note = "removing the exit changes nothing"
+	}
+	return c
+}
+
 // Summarize counts passing controls and names every failure, so a run
 // cannot report a pass while omitting a rule it could not hold.
 func Summarize(cs []Control) (held int, failed []string) {
@@ -67,6 +92,9 @@ func Summarize(cs []Control) (held int, failed []string) {
 		why := "not refused by its own text"
 		if c.Refused {
 			why = "removing it changes nothing"
+		}
+		if c.Note != "" {
+			why = c.Note
 		}
 		failed = append(failed, fmt.Sprintf("%s %q: %s (observed %s, without it %s)",
 			c.Kind, c.Rule, why, c.Observed, c.Without))
