@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs README install and guides/quickstart.md as an outsider would, in an empty
-# directory with no checkout, and prints each command with its real output and exit code.
+# Follows the README install and guides/quickstart.md in an empty directory, no checkout,
+# and prints each command with its real output and exit code.
 # usage: scripts/install-check.sh brew|raw
 set -u
 mode=${1:?usage: install-check.sh brew|raw}
@@ -16,7 +16,7 @@ run() {
   return "$code"
 }
 
-# expect <exit code> <command> [text the output must contain]: a failure when either differs.
+# expect <exit code> <command> [text the output must contain]: fails when either differs.
 expect() {
   want=$1
   cmd=$2

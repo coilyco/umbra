@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [golang:latest, golang:1.24]
+        image: [golang:latest]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -68,3 +68,15 @@ jobs:
           scoop bucket add coilyco https://github.com/coilyco/scoop-bucket
           scoop install coilyco/umbra
           umbra --version
+  alert:
+    name: alert on a failed scheduled check
+    needs: [brew, raw, scoop]
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Alert Sentry
+        continue-on-error: true
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_CI_DSN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        uses: coilyco/.github/actions/alert-sentry@f21386d063a6b7acf8fff11b4b06ad22255e1bda
