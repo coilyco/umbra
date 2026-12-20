@@ -49,3 +49,67 @@ func sameComponents(a, b []string) bool {
 	}
 	return true
 }
+
+// findValuePredicates take the next word as a value, so a "-delete" there is a
+// value and not the action.
+var findValuePredicates = map[string]bool{
+	"-name": true, "-iname": true, "-path": true, "-ipath": true, "-wholename": true, "-iwholename": true,
+	"-regex": true, "-iregex": true, "-lname": true, "-ilname": true, "-type": true, "-xtype": true,
+	"-user": true, "-group": true, "-perm": true, "-size": true, "-newer": true, "-links": true,
+	"-mtime": true, "-atime": true, "-ctime": true, "-mmin": true, "-amin": true, "-cmin": true,
+	"-maxdepth": true, "-mindepth": true, "-inum": true, "-samefile": true, "-uid": true, "-gid": true,
+}
+
+// protectedFindArgs puts `-not -ipath` tests for every protected run ahead of each
+// -delete, so a find from above a repository skips what the gate cannot see.
+func protectedFindArgs(g Grant, args []string) []string {
+	skip := protectedFindSkips(g)
+	if len(skip) == 0 {
+		return args
+	}
+	var out []string
+	for i := 0; i < len(args); i++ {
+		n := findWordSpan(args, i)
+		if args[i] == "-delete" {
+			out = append(out, skip...)
+		}
+		out = append(out, args[i:i+n]...)
+		i += n - 1
+	}
+	return out
+}
+
+// protectedFindSkips is the exclusion tests for a find grant's protected runs.
+func protectedFindSkips(g Grant) []string {
+	var skip []string
+	for _, gs := range g.Gates {
+		if gs.Name != gatePathsWithin {
+			continue
+		}
+		pw, err := pathsWithinOptions(gs.Options)
+		if err != nil || pw.operands != operandsFind {
+			continue
+		}
+		for _, run := range pw.protect {
+			joined := "*" + strings.Join(run, "/")
+			skip = append(skip, "-not", "-ipath", joined, "-not", "-ipath", joined+"/*")
+		}
+	}
+	return skip
+}
+
+// findWordSpan is how many words from i belong together: an -exec through its
+// terminator, a value predicate with its value, otherwise one.
+func findWordSpan(args []string, i int) int {
+	switch {
+	case execPredicates[args[i]]:
+		j := i + 1
+		for j < len(args) && args[j] != ";" && args[j] != "+" {
+			j++
+		}
+		return min(j+1, len(args)) - i
+	case findValuePredicates[args[i]]:
+		return min(i+2, len(args)) - i
+	}
+	return 1
+}
