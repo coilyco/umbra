@@ -95,6 +95,7 @@ from `OTEL_EXPORTER_OTLP_HEADERS`, so no endpoint or key is ever a literal.
   config, so umbra carries none of a consumer's variables. Values resolve at
   call time, and an unset variable adds no attribute. `host.name` defaults to
   the hostname.
+- `UMBRA_OTEL_ENDPOINT` is an OTLP/HTTP base URL (`/v1/traces` is appended) for a launcher that strips `OTEL_EXPORTER_*` from the seat. The standard variables win when set, and `OTEL_TRACES_EXPORTER=none` does not turn it off. `OTEL_SDK_DISABLED=true` does.
 - `UMBRA_OTEL_OK_SAMPLE` is the fraction of allowed calls exported, default
   0.1, and `0` exports none. A refused or failed span is never sampled.
 
