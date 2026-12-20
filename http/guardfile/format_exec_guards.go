@@ -10,20 +10,20 @@ func addExecGuardFields() {
 	wrapFields["passthrough"] = lowerPassthrough
 	wrapFields["inherit_exit_status"] = lowerFlag("inherit-exit-status")
 	wrapFields["global_flag"] = lowerGlobalFlags
-	grantFields["when"] = lowerWhen("when")
-	grantFields["deny_when"] = lowerWhen("deny-when")
+	grantFields["when"] = lowerMatches("when", "selector")
+	grantFields["deny_when"] = lowerMatches("deny-when", "selector")
 	grantFields["gate"] = lowerGates
 	grantFields["embed"] = simple("embed")
 }
 
-// lowerWhen writes `<node> <selector> matches <glob...>`, one per entry.
-func lowerWhen(node string) fieldFn {
+// lowerMatches writes `<node> <subject> matches <pattern...>`, one per entry.
+func lowerMatches(node, subjectKey string) fieldFn {
 	return func(w *writer, v any, where string) error {
 		return each(v, where, func(m *omap, at string) error {
-			if err := checkKeys(m, at, map[string]fieldFn{"selector": skip, "matches": skip}); err != nil {
+			if err := checkKeys(m, at, map[string]fieldFn{subjectKey: skip, "matches": skip}); err != nil {
 				return err
 			}
-			selector, err := requireKey(m, "selector", at)
+			subject, err := requireKey(m, subjectKey, at)
 			if err != nil {
 				return err
 			}
@@ -35,7 +35,7 @@ func lowerWhen(node string) fieldFn {
 			if err != nil {
 				return err
 			}
-			return w.leaf(node, append([]any{selector, "matches"}, list...), nil)
+			return w.leaf(node, append([]any{subject, "matches"}, list...), nil)
 		})
 	}
 }
@@ -135,7 +135,7 @@ func lowerGateOption(w *writer, key string, v any) error {
 		list = []any{v}
 	}
 	for _, item := range list {
-		if err := w.leaf(kebab(key), []any{item}, nil); err != nil {
+		if err := w.leaf(kebab(key), []any{asText(item)}, nil); err != nil {
 			return err
 		}
 	}
