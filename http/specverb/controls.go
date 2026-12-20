@@ -34,7 +34,11 @@ func NegativeControls(ctx context.Context, gf *guardfile.Guardfile, spec []byte)
 		want := denyError(denyMessage(g)).Error()
 		out = append(out, negcontrol.Judge("spec "+g.Modal, g.Resource+" "+g.Verb, argv, got, gone, want, exitcode.PolicyDenied))
 	}
-	return out, nil
+	acts, err := actionControls(gf, spec)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, acts...), nil
 }
 
 // recordingTransport answers every request with an empty 200 and notes that

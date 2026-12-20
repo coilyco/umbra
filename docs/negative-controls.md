@@ -59,10 +59,10 @@ action set {
 }
 ```
 
-* **`input "name" "value"`** binds a declared input, and **`stdout`**, **`stderr`** and **`exit`** are the final step's answer. Absent ones are empty and 0.
+* **`input "name" "value"`** binds a declared input. **`stdout`**, **`stderr`** and **`exit`** are the final step's answer over exec, and **`body`** (JSON) is the final response over http. Absent ones are empty and 0, and the other dialect's answer fails the build.
 * **`must-refuse`** holds when an assertion refuses the answer with its own exit and removing that one assertion lets it through. Two assertions that both refuse make each redundant, so neither holds. An expression that cannot evaluate is not a refusal.
 * **`must-admit`** holds when every assertion passes.
-* An action with a case and no assertion fails the build, as does an input it does not declare. The http dialect refuses the cases for now.
+* An action with a case and no assertion fails the build, as does an input it does not declare. Over http the body binds under the last call's `as`, or a poll's `as`, and a `collect` action takes no case yet.
 
 ## What it observes, and what it does not
 

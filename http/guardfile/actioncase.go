@@ -19,6 +19,7 @@ type ActionCase struct {
 	Stdout string
 	Stderr string
 	Exit   int
+	Body   string // the http dialect's final response, as JSON
 }
 
 // CaseInput is one input value a case binds.
@@ -59,10 +60,10 @@ func (ac *ActionCase) applyChild(n *kdl.Node) error {
 			}
 		}
 		ac.Inputs = append(ac.Inputs, CaseInput{Name: args[0].String(), Value: args[1].String()})
-	case "stdout", "stderr", "exit":
+	case "stdout", "stderr", "exit", "body":
 		return ac.applyAnswer(n.Name(), args)
 	default:
-		return fmt.Errorf("unknown node %q (want input | stdout | stderr | exit; fail-closed)", n.Name())
+		return fmt.Errorf("unknown node %q (want input | stdout | stderr | exit | body; fail-closed)", n.Name())
 	}
 	return nil
 }
@@ -76,6 +77,8 @@ func (ac *ActionCase) applyAnswer(name string, args []kdl.Value) error {
 		ac.Stdout = args[0].String()
 	case "stderr":
 		ac.Stderr = args[0].String()
+	case "body":
+		ac.Body = args[0].String()
 	default:
 		code, err := strconv.Atoi(args[0].String())
 		if err != nil {
