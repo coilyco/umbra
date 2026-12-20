@@ -37,6 +37,7 @@ type pathsWithin struct {
 	parentEnv []string
 	fixed     []string
 	reason    string
+	execAllow []string // the commands a find -exec may run; nil leaves -exec unchecked
 }
 
 // buildPathsWithin reads the gate's options. Every misconfiguration fails the
@@ -55,6 +56,9 @@ func buildPathsWithin(gs GateSpec) (gateFunc, error) {
 		return nil, fmt.Errorf("%s needs `operands` (%s, %s or %s)", gatePathsWithin, operandsPositional, operandsWithTarget, operandsFind)
 	default:
 		return nil, fmt.Errorf("%s: operands %q is not %s, %s or %s", gatePathsWithin, g.operands, operandsPositional, operandsWithTarget, operandsFind)
+	}
+	if len(g.execAllow) > 0 && g.operands != operandsFind {
+		return nil, fmt.Errorf("%s: exec-allow belongs to operands %q", gatePathsWithin, operandsFind)
 	}
 	if len(g.rootEnv)+len(g.parentEnv) == 0 {
 		return nil, fmt.Errorf("%s needs `root-env` or `root-parent-env`: with neither, nothing could switch the gate on", gatePathsWithin)
@@ -81,6 +85,8 @@ func pathsWithinOptions(options map[string][]string) (pathsWithin, error) {
 			g.parentEnv = values
 		case "root":
 			g.fixed = values
+		case "exec-allow":
+			g.execAllow = values
 		default:
 			return g, fmt.Errorf("%s: unknown node %q", gatePathsWithin, key)
 		}
@@ -97,6 +103,13 @@ func (g pathsWithin) check(argv []string) error {
 	}
 	if g.operands == operandsFind && findHidesStartPoints(argv) {
 		msg := "-files0-from takes the start points from a file, so they cannot be checked"
+		if g.reason != "" {
+			msg += ": " + g.reason
+		}
+		return fmt.Errorf("%s", msg)
+	}
+	if cmd, bad := g.disallowedExec(argv); bad {
+		msg := fmt.Sprintf("find -exec may not run %q, only %s", cmd, strings.Join(g.execAllow, ", "))
 		if g.reason != "" {
 			msg += ": " + g.reason
 		}
@@ -268,6 +281,30 @@ func findOperands(argv []string) []string {
 		}
 	}
 	return paths
+}
+
+// execPredicates run a command named by the word after them.
+var execPredicates = map[string]bool{"-exec": true, "-execdir": true, "-ok": true, "-okdir": true}
+
+// disallowedExec returns the first -exec family command that is not a bare word on
+// the allow list. A path is refused, since only a bare word is the tool named.
+func (g pathsWithin) disallowedExec(argv []string) (string, bool) {
+	if g.operands != operandsFind || len(g.execAllow) == 0 {
+		return "", false
+	}
+	for i, a := range argv {
+		if !execPredicates[a] {
+			continue
+		}
+		cmd := ""
+		if i+1 < len(argv) {
+			cmd = argv[i+1]
+		}
+		if !slices.Contains(g.execAllow, cmd) {
+			return cmd, true
+		}
+	}
+	return "", false
 }
 
 // findHidesStartPoints is true for a find that writes and reads its start
