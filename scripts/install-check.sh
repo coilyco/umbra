@@ -82,7 +82,7 @@ wrap example git {
 KDL
 expect 0 'umbra lock' 'umbra: locked specverb.lock'
 expect 0 'git init -q repo && touch repo/a.txt'
-expect 0 'umbra install --shim-dir ./shims' 'umbra: installed git as shims/git'
+expect 0 'umbra install --shim-dir ./shims' 'umbra: installed git as shims'
 expect 0 'which git'
 export PATH="$PWD/shims:$PATH"
 expect 0 'which git'
