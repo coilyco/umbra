@@ -2,6 +2,8 @@ package specverb
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -132,17 +134,118 @@ func TestHTTPActionCasesFailClosedAtBuild(t *testing.T) {
 	}
 }
 
-func TestHTTPActionCasesAreRefusedOnACollectAction(t *testing.T) {
-	gf := collectIssueGuardfile(t)
-	gf.Actions[0].FailWhen = "length(@) == `0`"
-	gf.Actions[0].Cases = sealReadBackCases(t)
-	_, err := Build(Config{Guardfile: gf, Spec: actionSpec(t)})
-	if err == nil || !strings.Contains(err.Error(), "`collect`") {
-		t.Fatalf("error = %v, want cases refused on a collect action", err)
+func collectCases(t *testing.T, assertions, cases string) (*guardfile.Guardfile, []negcontrol.Control, error) {
+	t.Helper()
+	gf, err := guardfile.Parse([]byte(`wrap ward ops forgejo {
+		spec forgejo.swagger.v1.json
+		base-url "https://forgejo.example/api/v1"
+		auth header-token { header Authorization; prefix "token "; value ssm "/forgejo/api-token" }
+		can list issue { op "issueListIssues" }
+		action list-all issue {
+			input owner { positional; required; help "repo owner" }
+			input repo { positional; required; help "repo name" }
+			collect list issue {
+				args { owner $owner; repo $repo }
+				page-param page
+				limit-param limit
+				default-limit "2"
+				as issues
+			}
+			` + assertions + "\n" + cases + `
+		}
+	}`))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	cs, err := NegativeControls(context.Background(), gf, actionSpec(t))
+	return gf, cs, err
+}
+
+const (
+	twoOpen   = `[{\"number\":1,\"state\":\"open\"},{\"number\":2,\"state\":\"open\"}]`
+	oneClosed = `[{\"number\":1,\"state\":\"closed\"}]`
+)
+
+const collectReadBack = `read-back "length($issues) > ` + "`0`" + `" message="no issue came back"`
+const collectFailWhen = `fail-when "length(@[?state == 'open']) > ` + "`0`" + `"`
+const collectCaseSet = `
+	must-refuse "nothing came back" { input "owner" "kai"; input "repo" "demo"; body "[]" }
+	must-admit "a page of closed issues" { input "owner" "kai"; input "repo" "demo"; body "` + oneClosed + `" }`
+
+func TestHTTPActionCasesHoldForACollectReadBack(t *testing.T) {
+	_, cs, err := collectCases(t, collectReadBack, collectCaseSet)
+	if err != nil || len(cs) != 2 {
+		t.Fatalf("controls = %+v, %v, want 2", cs, err)
+	}
+	for _, c := range cs {
+		if !c.Holds() {
+			t.Errorf("%s %q does not hold: observed %s, without it %s (%s)", c.Kind, c.Rule, c.Observed, c.Without, c.Note)
+		}
 	}
 }
 
-func sealReadBackCases(t *testing.T) []guardfile.ActionCase {
-	t.Helper()
-	return sealReadBack(t, sealed+"\n"+sealCases).Actions[0].Cases
+// The read-back a case proves refuses a live accumulation the same way, so the case
+// and the run agree on what $issues holds.
+func TestHTTPActionCollectReadBackRefusesALiveEmptyList(t *testing.T) {
+	gf, _, err := collectCases(t, collectReadBack, collectCaseSet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for body, wantErr := range map[string]bool{`[]`: true, oneClosed: false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(strings.ReplaceAll(body, `\"`, `"`)))
+		}))
+		cfg := Config{Guardfile: gf, Spec: actionSpec(t), BaseURL: srv.URL,
+			Providers: map[string]Provider{"ssm": func(context.Context, string) (string, error) { return "x", nil }}}
+		_, err := runTree(t, cfg, "forgejo", "issue", "list-all", "kai", "demo", "--output", "json")
+		srv.Close()
+		if (err != nil) != wantErr {
+			t.Errorf("body %s: error = %v, want error %v", body, err, wantErr)
+		}
+	}
+}
+
+func TestHTTPActionCasesHoldForACollectFailWhen(t *testing.T) {
+	_, cs, err := collectCases(t, collectFailWhen, `
+		must-refuse "open issues in the list" { input "owner" "kai"; input "repo" "demo"; body "`+twoOpen+`" }
+		must-admit "only closed issues" { input "owner" "kai"; input "repo" "demo"; body "`+oneClosed+`" }`)
+	if err != nil || len(cs) != 2 {
+		t.Fatalf("controls = %+v, %v, want 2", cs, err)
+	}
+	for _, c := range cs {
+		if !c.Holds() {
+			t.Errorf("%s %q does not hold: %s (%s)", c.Kind, c.Rule, c.Observed, c.Note)
+		}
+	}
+}
+
+// A read-back weakened to admit any list lets the empty list through, so the case that
+// said it must refuse fails.
+func TestHTTPActionCaseFailsWhenACollectReadBackWasWeakened(t *testing.T) {
+	_, cs, err := collectCases(t, `read-back "@"`, collectCaseSet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cs {
+		if c.Rule == "list-all: nothing came back" && c.Holds() {
+			t.Errorf("a weakened read-back still held its must-refuse: %+v", c)
+		}
+	}
+}
+
+func TestHTTPActionCasesFailClosedOnACollectBody(t *testing.T) {
+	for name, tc := range map[string]struct{ body, want string }{
+		"an object":  {`body "{}"`, "accumulated list"},
+		"no body":    {``, "accumulated list"},
+		"a scalar":   {`body "3"`, "accumulated list"},
+		"not a JSON": {`body "x"`, "not valid JSON"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cases := `must-refuse "x" { input "owner" "kai"; input "repo" "demo"; ` + tc.body + ` }`
+			_, _, err := collectCases(t, collectReadBack, cases)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want it to contain %q", err, tc.want)
+			}
+		})
+	}
 }

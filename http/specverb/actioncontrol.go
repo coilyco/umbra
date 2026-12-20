@@ -19,9 +19,6 @@ func validateActionCases(a guardfile.Action) error {
 	if len(a.Cases) == 0 {
 		return nil
 	}
-	if a.Collect != nil {
-		return fmt.Errorf("specverb: action %q: cases do not cover a `collect` action yet (fail-closed)", a.Name)
-	}
 	if len(a.ReadBacks) == 0 && a.FailWhen == "" {
 		return fmt.Errorf("specverb: action %q: a `must-refuse` or `must-admit` needs a `read-back` or `fail-when` to prove (fail-closed)", a.Name)
 	}
@@ -32,6 +29,11 @@ func validateActionCases(a guardfile.Action) error {
 	for _, ac := range a.Cases {
 		if err := validateActionCase(a.Name, ac, declared); err != nil {
 			return err
+		}
+		if a.Collect != nil {
+			if err := validateCollectCase(a.Name, ac); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -48,6 +50,16 @@ func validateActionCase(action string, ac guardfile.ActionCase, declared map[str
 	}
 	if ac.Body != "" && !json.Valid([]byte(ac.Body)) {
 		return fmt.Errorf("specverb: action %q: case %q: `body` is not valid JSON (fail-closed)", action, ac.Label)
+	}
+	return nil
+}
+
+// validateCollectCase holds a collect case to what a live collect emits: the
+// accumulated list, so its `body` is that JSON array and never absent.
+func validateCollectCase(action string, ac guardfile.ActionCase) error {
+	var list []any
+	if err := json.Unmarshal([]byte(ac.Body), &list); err != nil {
+		return fmt.Errorf("specverb: action %q: case %q: a `collect` action's `body` is the accumulated list, so it must be a JSON array (fail-closed)", action, ac.Label)
 	}
 	return nil
 }
@@ -120,6 +132,9 @@ func actionVerdict(ad actionDescriptor, ac guardfile.ActionCase) (string, error)
 
 // finalBinding is the name a live run binds the last response to, if any.
 func (ad actionDescriptor) finalBinding() string {
+	if ad.isCollect() {
+		return ad.Collect.As
+	}
 	if ad.isCall() {
 		return ad.Calls[len(ad.Calls)-1].As
 	}
