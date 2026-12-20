@@ -282,6 +282,45 @@ func TestPathsWithinFollowsALinkOnlyWhereTheToolDoes(t *testing.T) {
 	}
 }
 
+func TestPathsWithinProtectRefusesASubpathInsideTheRoots(t *testing.T) {
+	inside, _ := shadow(t)
+	hooks := filepath.Join(inside, "projects", "repo", ".git", "hooks")
+	if err := os.MkdirAll(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rm := gateFor(t, `operands "positional"; root-env "TEST_FS_ROOTS"; protect ".git/hooks"`)
+	mv := gateFor(t, `operands "positional-and-target"; root-env "TEST_FS_ROOTS"; protect ".git/hooks"`)
+	find := gateFor(t, `operands "find"; root-env "TEST_FS_ROOTS"; protect ".git/hooks"`)
+	repo := filepath.Join(inside, "projects", "repo")
+	for _, c := range []struct {
+		gate gateFunc
+		argv []string
+	}{
+		{rm, []string{filepath.Join(hooks, "pre-commit")}},
+		{rm, []string{"-rf", filepath.Join(repo, ".git")}},
+		{rm, []string{"-rf", hooks}},
+		{mv, []string{filepath.Join(hooks, "pre-commit"), filepath.Join(repo, "x")}},
+		{mv, []string{filepath.Join(repo, "x"), filepath.Join(hooks, "pre-commit")}},
+		{find, []string{hooks, "-delete"}},
+	} {
+		if err := c.gate(c.argv); err == nil {
+			t.Errorf("%v should be refused: it touches .git/hooks", c.argv)
+		}
+	}
+	for _, c := range []struct {
+		gate gateFunc
+		argv []string
+	}{
+		{rm, []string{filepath.Join(repo, "file")}},
+		{rm, []string{filepath.Join(repo, ".git", "COMMIT_EDITMSG")}},
+		{mv, []string{filepath.Join(repo, "a"), filepath.Join(repo, "b")}},
+	} {
+		if err := c.gate(c.argv); err != nil {
+			t.Errorf("%v should pass: %v", c.argv, err)
+		}
+	}
+}
+
 func TestPathsWithinFindExecAllowList(t *testing.T) {
 	inside, outside := shadow(t)
 	gate := gateFor(t, `operands "find"; root-env "TEST_FS_ROOTS"; exec-allow "test"; exec-allow "grep"`)
@@ -346,6 +385,8 @@ func TestPathsWithinMisconfigurationFailsTheBuild(t *testing.T) {
 		"unknown option":      `operands "positional"; root-env "X"; roots "Y"`,
 		"two operands":        `operands "positional"; operands "find"; root-env "X"`,
 		"pattern is text":     `operands "positional"; root-env "X"; pattern "*"`,
+		"protect up a level":  `operands "positional"; root-env "X"; protect "../x"`,
+		"protect absolute":    `operands "positional"; root-env "X"; protect "/etc"`,
 		"exec-allow off find": `operands "positional"; root-env "X"; exec-allow "test"`,
 	}
 	for name, body := range cases {
