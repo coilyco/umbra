@@ -200,12 +200,16 @@ func (o Operation) resolve(ctx context.Context, a Args, dry bool) (Request, erro
 	if err != nil {
 		return Request{}, err
 	}
+	body, contentType, err := EncodeBody(d, body)
+	if err != nil {
+		return Request{}, exitcode.New(exitcode.UserError, "user_error", err, "check the body values")
+	}
 	base, err := o.RT.BaseForRequest(ctx, dry)
 	if err != nil {
 		return Request{}, err
 	}
 	url := base + FillPath(d.Path, pathVals) + assembleQuery(query)
-	return Request{Method: d.Method, URL: url, Body: body, ContentType: contentTypeJSON}, nil
+	return Request{Method: d.Method, URL: url, Body: body, ContentType: contentType}, nil
 }
 
 // outgoingQuery maps both query input surfaces onto repeated upstream values.
@@ -576,7 +580,7 @@ func finiteNumberQueryValue(number float64, wire string) (string, float64, bool)
 	if wire != "" {
 		return wire, number, true
 	}
-	return strconv.FormatFloat(number, 'g', -1, 64), number, true
+	return strconv.FormatFloat(number, 'f', -1, 64), number, true
 }
 
 func finiteIntegral(v float64) bool {

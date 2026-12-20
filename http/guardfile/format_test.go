@@ -524,3 +524,13 @@ func TestIsFormatExtension(t *testing.T) {
 		}
 	}
 }
+
+func TestFormEncodedKeyLowersBothSpellings(t *testing.T) {
+	for value, arrays := range map[string]bool{"true": false, "indexed": true} {
+		src := strings.Replace(inlineYAML, "raw_response: true", "form_encoded: "+value, 1)
+		descs, _, err := opcore.ParseInline([]byte(lower(t, "form.guardfile.yaml", src)))
+		if err != nil || len(descs) != 1 || descs[0].Form == nil || descs[0].Form.Indexed != arrays {
+			t.Fatalf("form_encoded: %s: %+v, %v", value, descs, err)
+		}
+	}
+}

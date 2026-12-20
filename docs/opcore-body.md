@@ -55,6 +55,10 @@ A `set` value is a KDL keyword, so it is `#false` and `#true`. Bare `false` lexe
 
 Before this, declaring both silently discarded every declared field at request time: the pin replaced the whole body and the caller's input never left the process. Nothing warned, because the guardfile parsed clean.
 
+## Form-encoded bodies
+
+A bare `form-encoded` node sends the assembled body as `application/x-www-form-urlencoded`, so fields, `set`, and `map` work as above. A list repeats its key (`id=1&id=2`), and `form-encoded arrays="indexed"` writes `id[0]=1&id[1]=2`, which Steam's Web API wants. A nested object, a nested list, or a null is refused. Code calling `AssembleBody` itself passes the result through `EncodeBody`.
+
 ## What the command line cannot do
 
 A mapped source mounts no CLI flag, so `umbra` refuses a mapped-body grant rather than sending a body missing its mapped keys. Those grants are reached through the MCP surface, which carries nested inputs.

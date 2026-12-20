@@ -158,31 +158,9 @@ func (rt *runtime) actionFor(desc opDescriptor) cli.ActionFunc {
 		if err != nil {
 			return err
 		}
-		var body []byte
-		contentType := contentTypeJSON
-		var preview any
-		switch {
-		case len(desc.FormFlags) > 0:
-			body, contentType, preview, err = assembleMultipart(c, desc.FormFlags, c.Bool(flagDryRun))
-			if err != nil {
-				return exitcode.New(exitcode.UserError, "user_error", err, "check the form flag values")
-			}
-		case len(desc.BodyMappings) > 0:
-			// A mapped source mounts no CLI flag, so this surface cannot fill
-			// one. Refusing beats sending a body missing its mapped keys.
-			return exitcode.New(exitcode.UserError, "user_error",
-				fmt.Errorf("%s takes a mapped body, which this command line cannot supply", desc.Leaf),
-				"call this grant through the MCP surface, which carries mapped inputs")
-		case len(desc.FixedBody) > 0:
-			body, err = json.Marshal(desc.FixedBody)
-			if err != nil {
-				return exitcode.New(exitcode.Internal, "internal", err, "")
-			}
-		default:
-			body, err = assembleBody(c, desc.BodyFlags)
-			if err != nil {
-				return exitcode.New(exitcode.UserError, "user_error", err, "check the body flag values")
-			}
+		body, contentType, preview, err := cliBody(c, desc)
+		if err != nil {
+			return err
 		}
 
 		if c.Bool(flagDryRun) {
@@ -190,6 +168,40 @@ func (rt *runtime) actionFor(desc opDescriptor) cli.ActionFunc {
 		}
 		return rt.fire(ctx, desc, desc.Method, url, body, contentType, c.String(flagQuery), c.String(flagOutput))
 	}
+}
+
+// cliBody assembles what the command line sends: multipart for form params,
+// else the grant's JSON body, form-encoded when it declares so.
+func cliBody(c *cli.Command, desc opDescriptor) (body []byte, contentType string, preview any, err error) {
+	switch {
+	case len(desc.FormFlags) > 0:
+		body, contentType, preview, err = assembleMultipart(c, desc.FormFlags, c.Bool(flagDryRun))
+		if err != nil {
+			return nil, "", nil, exitcode.New(exitcode.UserError, "user_error", err, "check the form flag values")
+		}
+		return body, contentType, preview, nil
+	case len(desc.BodyMappings) > 0:
+		// A mapped source mounts no CLI flag, so this surface cannot fill
+		// one. Refusing beats sending a body missing its mapped keys.
+		return nil, "", nil, exitcode.New(exitcode.UserError, "user_error",
+			fmt.Errorf("%s takes a mapped body, which this command line cannot supply", desc.Leaf),
+			"call this grant through the MCP surface, which carries mapped inputs")
+	case len(desc.FixedBody) > 0:
+		body, err = json.Marshal(desc.FixedBody)
+		if err != nil {
+			return nil, "", nil, exitcode.New(exitcode.Internal, "internal", err, "")
+		}
+	default:
+		body, err = assembleBody(c, desc.BodyFlags)
+		if err != nil {
+			return nil, "", nil, exitcode.New(exitcode.UserError, "user_error", err, "check the body flag values")
+		}
+	}
+	body, contentType, err = opcore.EncodeBody(desc, body)
+	if err != nil {
+		return nil, "", nil, exitcode.New(exitcode.UserError, "user_error", err, "check the body values")
+	}
+	return body, contentType, nil, nil
 }
 
 func (rt *runtime) resolveCLIURL(ctx context.Context, c *cli.Command, desc opDescriptor, positional []string) (string, error) {

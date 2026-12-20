@@ -37,6 +37,8 @@ type Descriptor struct {
 	// RawResponse marks a success response offering no JSON, written through
 	// untouched. See docs/specverb-request.md.
 	RawResponse bool
+	// Form sends the body form-encoded. See docs/opcore-body.md.
+	Form *FormEncoding
 	// MethodInferred marks a Method guessed from an unrecognised verb rather
 	// than looked up or stated. See docs/opcore-inline.md.
 	MethodInferred bool

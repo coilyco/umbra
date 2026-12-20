@@ -18,6 +18,7 @@ wrap example mcp forgejo {
 - **query / body** - flat names become string fields, and blocks add typed, bounded, aliased, or exclusive ones. **set** becomes `FixedBody`. See [body projection and pins](opcore-body.md).
 - **fail-when** - a JMESPath predicate over a success response, and truthy fails the call. Inputs are `$name` variables.
 - **raw-response** - bare node declaring the body non-JSON, written through undecoded. See [raw responses](specverb-fetch.md).
+- **form-encoded** - sends the body as a form instead of JSON. See [body projection](opcore-body.md#form-encoded-bodies).
 - **graphql / sql** - an authored document or statement plus caller-supplied holes, the two request shapes no other node builds.
 
 Unknown nodes, missing requirements, malformed predicates, and input collisions fail closed. An unrecognised verb is the one place the grammar infers rather than refuses, so it is reported.
