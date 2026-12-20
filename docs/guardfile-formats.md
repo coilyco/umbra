@@ -15,7 +15,7 @@ The seam is `guardfile.Lower(path, src)`. It dispatches on the extension: `.kdl`
 
 Keys are snake_case and map to the kebab-case node. An unknown key is an error, so a misspelling cannot silently drop a rule.
 
-- **Top level** - `description`, `instructions` (list of lines), `wrap`, `withhold` (list of `tool`, `reason`, `alternative`), `reject_empty_argument` (list of `tool`, `field`), `kdl`.
+- **Top level** - `description`, `instructions` (list of lines), `wrap`, `withhold` (list of `tool`, `reason`, `alternative`), `reject_empty_argument` (list of `tool`, `field`), `kdl`. An exec wrap reads `withhold` as its own `withhold`, and refuses `reject_empty_argument`, which only guards served MCP tools.
 - **wrap** - `command` (required, list), `inherit`, `spec`, `base_url`, `auth`, `restrict`, `allow_metacharacters`, `can`, `cannot`, `never`, `override`, `provider`, `kdl`.
 - **base_url** - a string, or `{value: <source>}`.
 - **auth** - `scheme` (required), `header`, `prefix`, `value`, `params` (list of `name`, `value`).
