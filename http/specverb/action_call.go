@@ -145,7 +145,7 @@ func (rt *runtime) runCallAction(ctx context.Context, c *cli.Command, ad actionD
 	if err := rt.renderCallResult(ad, bindings, lastRaw, c.String(flagQuery), c.String(flagOutput)); err != nil {
 		return err
 	}
-	return rt.applyFailWhen(ad, lastRaw, stepflow.CondScope(jmesVars, bindings))
+	return rt.applyAssertions(ad, lastRaw, stepflow.CondScope(jmesVars, bindings))
 }
 
 // renderCallResult prints a call action's output: a mount action (Combine) emits
@@ -195,7 +195,11 @@ func (rt *runtime) renderCallActionPlan(ctx context.Context, c *cli.Command, ad 
 	if err != nil {
 		return err
 	}
-	return rt.renderPlanJSON(map[string]any{"action": ad.Name, "calls": plan}, c.String(flagOutput))
+	out := map[string]any{"action": ad.Name, "calls": plan}
+	if len(ad.ReadBacks) > 0 {
+		out["read_back"] = ad.ReadBacks
+	}
+	return rt.renderPlanJSON(out, c.String(flagOutput))
 }
 
 // leafPlan renders one resolved leaf request for a --dry-run plan: the request

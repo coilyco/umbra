@@ -50,6 +50,9 @@ type actionDescriptor struct {
 	As       string        // binding name for the final response
 	FailWhen string        // JMESPath over the final response + bindings; truthy => non-zero exit
 
+	// ReadBacks must hold over the final response, checked before FailWhen.
+	ReadBacks []guardfile.ReadBack
+
 	// Calls is the resolved multi-call sequence; non-empty marks a call action,
 	// mutually exclusive with the poll fields above.
 	Calls []stepflow.Step
@@ -119,18 +122,39 @@ func resolveAction(spec *spec, gf *guardfile.Guardfile, granted map[grantKey]gua
 		return actionDescriptor{}, fmt.Errorf(
 			"specverb: action %q: `reject-empty` is an exec-dialect control and this guardfile is served over http", a.Name)
 	}
-	if len(a.ReadBacks) > 0 {
-		return actionDescriptor{}, fmt.Errorf(
-			"specverb: action %q: `read-back` is an exec-dialect control and this guardfile is served over http", a.Name)
+	if err := validateReadBacks(a); err != nil {
+		return actionDescriptor{}, err
 	}
 	// Parser guarantees exactly one of Poll/Calls/Collect is set.
-	if len(a.Calls) > 0 {
-		return resolveCallAction(spec, gf, granted, a)
+	var ad actionDescriptor
+	var err error
+	switch {
+	case len(a.Calls) > 0:
+		ad, err = resolveCallAction(spec, gf, granted, a)
+	case a.Collect != nil:
+		ad, err = resolveCollectAction(spec, gf, granted, a)
+	default:
+		ad, err = resolvePollAction(spec, gf, granted, a)
 	}
-	if a.Collect != nil {
-		return resolveCollectAction(spec, gf, granted, a)
+	ad.ReadBacks = a.ReadBacks
+	return ad, err
+}
+
+// validateReadBacks fails the build on an assertion that could not mean one.
+// A call sequence needs a write and a later read, a poll or collect ends on one.
+func validateReadBacks(a guardfile.Action) error {
+	if len(a.ReadBacks) == 0 {
+		return nil
 	}
-	return resolvePollAction(spec, gf, granted, a)
+	if len(a.Calls) == 1 {
+		return fmt.Errorf("specverb: action %q: `read-back` needs a write and a later read, so two `call` steps at least (fail-closed)", a.Name)
+	}
+	for _, rb := range a.ReadBacks {
+		if err := respfmt.Validate(rb.Expr); err != nil {
+			return fmt.Errorf("specverb: action %q: read-back: %w", a.Name, err)
+		}
+	}
+	return nil
 }
 
 // validateArrayInputs fails an action at Build time when a list input reaches a
@@ -771,7 +795,7 @@ func (rt *runtime) runPoll(ctx context.Context, c *cli.Command, ad actionDescrip
 	if err := renderFinal(finalRaw, c.String(flagQuery), c.String(flagOutput)); err != nil {
 		return err
 	}
-	return rt.applyFailWhen(ad, finalRaw, jmesVars)
+	return rt.applyAssertions(ad, finalRaw, jmesVars)
 }
 
 // fireLeafAudited fires one tick through the verb pipeline so the call writes
@@ -802,6 +826,15 @@ func renderFinal(raw []byte, query, output string) error {
 	}
 	fmt.Print(string(rendered))
 	return nil
+}
+
+// applyAssertions checks the final response after it is rendered: every read-back
+// first, then fail-when. Either refusal is a non-zero exit.
+func (rt *runtime) applyAssertions(ad actionDescriptor, finalRaw []byte, jmesVars map[string]any) error {
+	if err := stepflow.CheckReadBacks(ad.Name, ad.ReadBacks, finalRaw, jmesVars); err != nil {
+		return err
+	}
+	return rt.applyFailWhen(ad, finalRaw, jmesVars)
 }
 
 // applyFailWhen evaluates fail-when against the final response (with bindings as
@@ -861,6 +894,9 @@ func (rt *runtime) renderActionPlan(ad actionDescriptor, method, url string, bod
 			"url":      rt.previewURL(url),
 			"defaults": defaults,
 		}
+	}
+	if len(ad.ReadBacks) > 0 {
+		plan["read_back"] = ad.ReadBacks
 	}
 	if ad.FailWhen != "" {
 		plan["fail_when"] = ad.FailWhen

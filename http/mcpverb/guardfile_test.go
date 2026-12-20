@@ -62,6 +62,13 @@ func TestParse_FailsClosed(t *testing.T) {
 			wantErr: "unknown node",
 		},
 		{
+			// An mcp grant is one tool call, so a read-back would judge only the
+			// call's own answer. Refused rather than ignored (COI-5487).
+			name:    "read-back on a grant",
+			src:     `wrap a b { mcp stdio { command "npx" }; can call x { read-back "ok" } }`,
+			wantErr: `unknown node "read-back"`,
+		},
+		{
 			name:    "grant without call",
 			src:     `wrap a b { mcp stdio { command "npx" }; can read x }`,
 			wantErr: "needs `call <tool>`",

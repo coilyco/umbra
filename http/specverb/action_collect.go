@@ -219,7 +219,7 @@ func (rt *runtime) finishCollect(ad actionDescriptor, all []any, raw []byte, jme
 	if err := renderFinal(raw, c.String(flagQuery), c.String(flagOutput)); err != nil {
 		return err
 	}
-	return rt.applyFailWhen(ad, raw, jmesVars)
+	return rt.applyAssertions(ad, raw, jmesVars)
 }
 
 // collectCacheKey derives the key from the resolved request shape: method +
@@ -337,6 +337,9 @@ func (rt *runtime) renderCollectPlan(ad actionDescriptor, method, url string, bo
 	plan := map[string]any{
 		"action":  ad.Name,
 		"collect": collect,
+	}
+	if len(ad.ReadBacks) > 0 {
+		plan["read_back"] = ad.ReadBacks
 	}
 	if ad.FailWhen != "" {
 		plan["fail_when"] = ad.FailWhen

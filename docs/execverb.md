@@ -49,7 +49,7 @@ action set {
 * **`json`** is on every step response when stdout is one JSON document, because JMESPath cannot parse a string. It is absent otherwise, so a prose read cannot satisfy a field assertion.
 * **Judged by JMESPath truthiness**, so write a comparison. A bare `json.value` holds for any non-empty value. Assertions stack, each with its own message, and run after `reject-empty` and before `fail-when`. Inputs and `as` bindings are in scope as `$name`.
 * **Two calls at least**, else the build fails. One call has no independent read.
-* **One read, no collection.** It checks one call's answer. Paging a collection to diff it is outside the dialect, see [action limits](specverb-action-limits.md). The http dialect refuses the node at build time.
+* **One read, no collection.** It checks one call's answer. Paging a collection to diff it is outside the dialect, see [action limits](specverb-action-limits.md). The http dialect takes it too, see [actions](specverb-actions.md#read-back-asserting-the-write-landed).
 
 ## deny-flag spellings
 
