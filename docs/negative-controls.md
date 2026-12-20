@@ -45,6 +45,25 @@ can run "*" {
 
 The environment and working directory are swapped for each case and restored after, so the check is not safe to run concurrently with anything that reads either.
 
+## Action cases
+
+An action's `reject-empty`, `read-back` and `fail-when` judge the final answer, so no gate case reaches them. The action carries canned answers instead, and nothing spawns:
+
+```kdl
+action set {
+    call run put { args "$key" "$value" }
+    call run get { args "$key" }
+    read-back "json.value == $value" message="the value did not land"
+    must-refuse "the read shows the old value" { input "value" "v1"; stdout "{\"value\": \"old\"}" }
+    must-admit "the read shows the write" { input "value" "v1"; stdout "{\"value\": \"v1\"}" }
+}
+```
+
+* **`input "name" "value"`** binds a declared input, and **`stdout`**, **`stderr`** and **`exit`** are the final step's answer. Absent ones are empty and 0.
+* **`must-refuse`** holds when an assertion refuses the answer with its own exit and removing that one assertion lets it through. Two assertions that both refuse make each redundant, so neither holds. An expression that cannot evaluate is not a refusal.
+* **`must-admit`** holds when every assertion passes.
+* An action with a case and no assertion fails the build, as does an input it does not declare. The http dialect refuses the cases for now.
+
 ## What it observes, and what it does not
 
 Refusal is judged from the observed exit and error text of a real invocation. It is never judged from which commands happen to be mounted, since an unmounted path is refused anyway. And it is never judged from the audit log, which has no row for these calls (`teable:coilyco-flight-deck/umbra#8121`).

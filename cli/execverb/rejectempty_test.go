@@ -65,3 +65,19 @@ func TestRejectEmptyPassesAnAnswerThrough(t *testing.T) {
 		t.Fatalf("a real answer was refused: %v", err)
 	}
 }
+
+// The step answer reaches the check wrapped in its response object, which is
+// never empty, so only a live run shows whether the control fires.
+func TestRejectEmptyRefusesAnEmptyAnswerFromARealRun(t *testing.T) {
+	for _, answer := range []string{"[]", "{}", "null", " \n"} {
+		kv := &kvStore{storeOnPut: true, readAs: answer}
+		err := runKV(t, casedAction("reject-empty", ""), kv, "set", "k", "v1")
+		if err == nil || !strings.Contains(err.Error(), "answered with nothing") {
+			t.Errorf("stdout %q: error = %v, want the empty-answer refusal", answer, err)
+		}
+	}
+	kv := &kvStore{storeOnPut: true}
+	if err := runKV(t, casedAction("reject-empty", ""), kv, "set", "k", "v1"); err != nil {
+		t.Errorf("a real answer was refused: %v", err)
+	}
+}

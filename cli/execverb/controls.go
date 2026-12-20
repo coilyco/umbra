@@ -39,6 +39,11 @@ func NegativeControls(ctx context.Context, gf *Guardfile) ([]negcontrol.Control,
 		return nil, err
 	}
 	out = append(out, gates...)
+	acts, err := actionControls(gf)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, acts...)
 	exits, err := operandControls(ctx, gf)
 	if err != nil {
 		return nil, err

@@ -547,8 +547,11 @@ type Action struct {
 	RejectEmpty bool
 
 	// ReadBacks are the assertions that must hold over the final response, in
-	// order. Exec dialect only, refused over http. See docs/execverb.md.
+	// order. See docs/execverb.md and docs/specverb-actions.md.
 	ReadBacks []ReadBack
+
+	// Cases prove the assertions above with canned output. Exec dialect only.
+	Cases []ActionCase
 
 	// MountVerb/MountResource: the two-arg `action <verb> <resource>` mount form
 	// shadows that leaf path. Empty for `action <name>`. See specverb-actions.md.
@@ -564,6 +567,16 @@ func ParseActionNode(n *kdl.Node) (Action, error)
 
 func (a Action) IsMount() bool
     IsMount reports whether the action shadows a leaf path (two-arg form).
+
+type ActionCase struct {
+	Admit  bool
+	Label  string
+	Inputs []CaseInput
+	Stdout string
+	Stderr string
+	Exit   int
+}
+    ActionCase is one `must-refuse` or `must-admit` child of an action.
 
 type ArgBind struct {
 	Name  string
@@ -598,6 +611,9 @@ type Call struct {
 }
     Call is one step of a multi-call action: fires a granted leaf with Args,
     binds the response to As for `$As.field` data-flow. See specverb-actions.md.
+
+type CaseInput struct{ Name, Value string }
+    CaseInput is one input value a case binds.
 
 type Collect struct {
 	Verb         string

@@ -309,7 +309,7 @@ func runExecAction(ea execAction, runner *execStepRunner) cli.ActionFunc {
 		if err := renderRaw(lastRaw, c.String(flagOutput)); err != nil {
 			return err
 		}
-		if err := applyRejectEmpty(ea, lastRaw); err != nil {
+		if err := applyRejectEmpty(ea, answerOf(lastRaw)); err != nil {
 			return err
 		}
 		scope := stepflow.CondScope(jmesVars, bindings)

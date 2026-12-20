@@ -139,6 +139,9 @@ func validateExecActionHeader(a guardfile.Action) (map[string]bool, error) {
 			return nil, fmt.Errorf("execverb: action %q: fail-when: %w", a.Name, err)
 		}
 	}
+	if err := validateActionCases(a, inputNames); err != nil {
+		return nil, err
+	}
 	return inputNames, validateReadBacks(a)
 }
 
