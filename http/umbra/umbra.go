@@ -353,7 +353,11 @@ func projectRoot(path string) (string, error) {
 }
 
 func memberIdentity(root, path string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(path)
+	abs, err := absUncleaned(path)
+	if err != nil {
+		return "", fmt.Errorf("umbra: resolve member %s: %w", path, err)
+	}
+	resolved, err := filepath.EvalSymlinks(abs)
 	if err != nil {
 		return "", fmt.Errorf("umbra: resolve member %s: %w", path, err)
 	}
@@ -362,6 +366,19 @@ func memberIdentity(root, path string) (string, error) {
 		return "", fmt.Errorf("umbra: member %s escapes project root %s", path, root)
 	}
 	return filepath.ToSlash(rel), nil
+}
+
+// absUncleaned anchors a relative path at the working directory without the
+// lexical cleaning of filepath.Abs, which would fold `link/..` before the link resolves.
+func absUncleaned(path string) (string, error) {
+	if filepath.IsAbs(path) {
+		return path, nil
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	return wd + string(os.PathSeparator) + path, nil
 }
 
 // discoverProjectMembers recursively finds operation KDL in root.

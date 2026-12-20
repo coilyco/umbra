@@ -13,9 +13,9 @@ default:
 build *ARGS:
     go build ./... "$@"
 
-# Run the unit test suite.
+# Run the unit test suite, with the flags CI gates on.
 test *ARGS:
-    go test ./... "$@"
+    go test -race -count=1 ./... "$@"
 
 # go vet across the tree.
 vet *ARGS:
