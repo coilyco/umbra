@@ -13,7 +13,7 @@ import (
 
 // Control is one rule's result.
 type Control struct {
-	Kind        string // "never", "withhold", or "spec never"
+	Kind        string // "never", "withhold", "spec never", "gate refuse" or "gate admit"
 	Rule        string // the refused path, e.g. "config set"
 	Argv        []string
 	Refused     bool   // the shipped guardfile refused with this rule's own text
@@ -21,11 +21,20 @@ type Control struct {
 	Observed    string // what the shipped guardfile did
 	Without     string // what it did with the rule removed
 	Note        string // why it fails, when the generic wording would mislead
+
+	// Admits marks a must-admit case, which holds when the call reaches the binary.
+	Admits   bool
+	Admitted bool
 }
 
 // Holds reports whether the control passes: refused by its own text, and
 // removing it would let something different happen.
-func (c Control) Holds() bool { return c.Refused && c.LoadBearing }
+func (c Control) Holds() bool {
+	if c.Admits {
+		return c.Admitted
+	}
+	return c.Refused && c.LoadBearing
+}
 
 // Outcome is what one invocation did, observed rather than read off the tree.
 type Outcome struct {
@@ -90,6 +99,10 @@ func Summarize(cs []Control) (held int, failed []string) {
 			continue
 		}
 		why := "not refused by its own text"
+		if c.Admits {
+			failed = append(failed, fmt.Sprintf("%s %q: refused a call it must admit (observed %s)", c.Kind, c.Rule, c.Observed))
+			continue
+		}
 		if c.Refused {
 			why = "removing it changes nothing"
 		}
