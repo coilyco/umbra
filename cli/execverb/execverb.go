@@ -328,6 +328,7 @@ func actionFor(gf *Guardfile, g Grant, gates []gateFunc, run Runner, host HostRe
 		if err := checkCallPolicy(ctx, gf, g, gates, args, host); err != nil {
 			return err
 		}
+		args = protectedFindArgs(g, args)
 		env, err := resolveEnv(ctx, gf, providers)
 		if err != nil {
 			return exitcode.New(exitcode.Internal, "internal", err, "check the env value provider address and credentials")
