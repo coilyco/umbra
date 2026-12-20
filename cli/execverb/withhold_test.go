@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/urfave/cli/v3"
+
+	"github.com/coilyco/umbra/http/guardfile"
 )
 
 // umbra#6821: absence carries four meanings at once - withheld by policy, not
@@ -241,5 +243,54 @@ func TestWithoutMatchAnywhereTheStubStaysPositional(t *testing.T) {
 	_ = fb.Forward(context.Background(), []string{"--region", "x", "ssm", "delete-parameter"})
 	if reached != 1 {
 		t.Errorf("the keyword is opt-in, so a plain stub forwards this call (reached=%d)", reached)
+	}
+}
+
+func TestTopLevelWithholdReachesTheExecWrap(t *testing.T) {
+	src, err := guardfile.Lower("git.guardfile.yaml", []byte(`wrap:
+  command: [demo, git]
+  kdl: |
+    exec git
+    replace
+  can:
+    - verb: run
+      resource: status
+withhold:
+  - tool: push
+    reason: nothing in this demo reaches a remote
+    alternative: status
+`))
+	if err != nil {
+		t.Fatalf("Lower: %v", err)
+	}
+	gf, err := Parse(src)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(gf.Withheld) != 1 || gf.Withheld[0].Label() != "push" ||
+		gf.Withheld[0].Reason != "nothing in this demo reaches a remote" {
+		t.Fatalf("Withheld = %+v, want the top-level push stub", gf.Withheld)
+	}
+}
+
+func TestTopLevelDenyNodesAreNeverDropped(t *testing.T) {
+	const wrap = "wrap demo git {\n  exec git\n  can run status\n}\n"
+	for name, tc := range map[string]struct{ node, want string }{
+		"stub with no reason":  {`withhold "push"`, "needs a `reason`"},
+		"served MCP only node": {`reject-empty-argument "create_issue" field="title"`, "reject-empty-argument"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Parse([]byte(wrap + tc.node + "\n"))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Parse err = %v, want it to mention %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestTopLevelWithholdCannotShadowAGrantedVerb(t *testing.T) {
+	src := "wrap ward repo {\n  exec gh\n  can run delete\n}\nwithhold delete { reason \"x\"; }\n"
+	if _, err := buildWithhold(t, src); err == nil {
+		t.Fatal("a top-level stub over a granted verb must fail closed, not leave the verb running")
 	}
 }

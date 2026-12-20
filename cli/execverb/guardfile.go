@@ -260,10 +260,30 @@ func Parse(src []byte) (*Guardfile, error) {
 			return nil, err
 		}
 	}
+	if err := gf.applyDenySiblings(doc); err != nil {
+		return nil, err
+	}
 	if err := gf.validate(); err != nil {
 		return nil, err
 	}
 	return gf, nil
+}
+
+// applyDenySiblings reads the deny nodes beside `wrap`, which the YAML and TOML
+// top-level keys lower to. Dropping one would leave its author believing it holds.
+func (gf *Guardfile) applyDenySiblings(doc *kdl.Document) error {
+	for _, n := range doc.Nodes {
+		switch n.Name() {
+		case "withhold":
+			if err := gf.applyTailNode(n); err != nil {
+				return err
+			}
+		case "reject-empty-argument":
+			return fmt.Errorf("execverb: top-level `reject-empty-argument` (`reject_empty_argument` in YAML and TOML) " +
+				"guards a served MCP tool and an exec guardfile never reads it; use an action's `reject-empty` (fail-closed)")
+		}
+	}
+	return nil
 }
 
 // applyDescription reads the optional top-level `description "..."` node (a
