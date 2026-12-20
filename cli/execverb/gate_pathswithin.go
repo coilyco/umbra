@@ -22,6 +22,7 @@ const (
 	operandsPositional = "positional"            // every non-flag word, `--` aware
 	operandsWithTarget = "positional-and-target" // positional, plus mv's -t/--target-directory value
 	operandsFind       = "find"                  // start paths and output files, only when a write predicate is present
+	operandsChmod      = "chmod"                 // every file word after the mode word, or all of them under --reference
 )
 
 // findWrites are the predicates that remove, rewrite or run something. A find
@@ -30,6 +31,8 @@ var findWrites = map[string]bool{
 	"-delete": true, "-exec": true, "-execdir": true, "-ok": true, "-okdir": true,
 	"-fprint": true, "-fprint0": true, "-fprintf": true, "-fls": true,
 }
+
+const operandKinds = operandsPositional + ", " + operandsWithTarget + ", " + operandsFind + " or " + operandsChmod
 
 type pathsWithin struct {
 	operands  string
@@ -52,11 +55,11 @@ func buildPathsWithin(gs GateSpec) (gateFunc, error) {
 		return nil, err
 	}
 	switch g.operands {
-	case operandsPositional, operandsWithTarget, operandsFind:
+	case operandsPositional, operandsWithTarget, operandsFind, operandsChmod:
 	case "":
-		return nil, fmt.Errorf("%s needs `operands` (%s, %s or %s)", gatePathsWithin, operandsPositional, operandsWithTarget, operandsFind)
+		return nil, fmt.Errorf("%s needs `operands` (%s)", gatePathsWithin, operandKinds)
 	default:
-		return nil, fmt.Errorf("%s: operands %q is not %s, %s or %s", gatePathsWithin, g.operands, operandsPositional, operandsWithTarget, operandsFind)
+		return nil, fmt.Errorf("%s: operands %q is not one of %s", gatePathsWithin, g.operands, operandKinds)
 	}
 	if len(g.execAllow) > 0 && g.operands != operandsFind {
 		return nil, fmt.Errorf("%s: exec-allow belongs to operands %q", gatePathsWithin, operandsFind)
@@ -107,7 +110,7 @@ func (g pathsWithin) check(argv []string) error {
 	if !active {
 		return nil
 	}
-	if msg := g.findRefusal(argv); msg != "" {
+	if msg := g.argvRefusal(argv); msg != "" {
 		if g.reason != "" {
 			msg += ": " + g.reason
 		}
@@ -125,6 +128,9 @@ func (g pathsWithin) check(argv []string) error {
 		if run := g.protectedRun(resolved); run != "" {
 			return g.refuse(fmt.Sprintf("%q is %s, a protected path", operand, run))
 		}
+		if run := g.recursiveRefusal(argv, resolved); run != "" {
+			return g.refuse(fmt.Sprintf("%q holds %s, a protected path, and a recursive call reaches it", operand, run))
+		}
 	}
 	return nil
 }
@@ -135,6 +141,14 @@ func (g pathsWithin) refuse(msg string) error {
 		msg += ": " + g.reason
 	}
 	return fmt.Errorf("%s", msg)
+}
+
+// argvRefusal names why a call cannot be checked from its words, or is "".
+func (g pathsWithin) argvRefusal(argv []string) string {
+	if msg := g.findRefusal(argv); msg != "" {
+		return msg
+	}
+	return g.chmodRefusal(argv)
 }
 
 // findRefusal names why a find cannot be checked, or is "" when it can.
@@ -207,6 +221,8 @@ func (g pathsWithin) operandsOf(argv []string) []string {
 		return findOperands(argv)
 	case operandsWithTarget:
 		return positionalOperands(argv, true)
+	case operandsChmod:
+		return scanChmod(argv).files
 	}
 	return positionalOperands(argv, false)
 }
@@ -356,6 +372,10 @@ func (g pathsWithin) followed(argv []string) map[string]bool {
 			if info, err := os.Stat(absUncleaned(dest)); err == nil && info.IsDir() { //nolint:gosec // tests the type only
 				out[dest] = true
 			}
+		}
+	case operandsChmod:
+		for _, p := range scanChmod(argv).files {
+			out[p] = true
 		}
 	case operandsFind:
 		end := skipFindOptions(argv)
