@@ -393,7 +393,7 @@ func TestRender_GeneratedMainHonoursTheTaxonomy(t *testing.T) {
 	}
 	src := string(main)
 	for _, want := range []string{
-		"os.Exit(exitcode.Of(err))",
+		"os.Exit(exitcode.Status(err))",
 		"os.Exit(exitcode.UserError)",
 		"CommandNotFound: unknownVerb",
 		"umbra/pkg/exitcode",
