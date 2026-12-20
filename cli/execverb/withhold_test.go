@@ -165,3 +165,81 @@ func TestWithholdRefusesUnknownChildAndDuplicate(t *testing.T) {
 func asCoded(err error, target *interface{ Kind() string }) bool {
 	return errors.As(err, target)
 }
+
+const anywhereGuardfile = `wrap aws {
+    exec aws
+    default-allow { reason "aws is broadly safe, one verb is not" }
+    withhold ssm delete-parameter {
+        match-anywhere
+        reason "a deleted parameter cannot be brought back"
+    }
+}`
+
+// COI-5452: a global flag before or between the words must not carry the verb
+// past the stub, which matches by position without match-anywhere.
+func TestMatchAnywhereRefusesAVerbPathWhateverFlagsSurroundIt(t *testing.T) {
+	refused := [][]string{
+		{"ssm", "delete-parameter", "--name", "x"},
+		{"--region", "us-east-1", "ssm", "delete-parameter", "--name", "x"},
+		{"ssm", "--region", "us-east-1", "delete-parameter", "--name", "x"},
+		{"--reg", "us-east-1", "ssm", "delete-parameter", "--name", "x"},
+	}
+	forwarded := [][]string{
+		{"ssm", "get-parameter", "--name", "x"},
+		{"--region", "us-east-1", "ssm", "get-parameter"},
+		{"s3", "ls"},
+		{"delete-parameter", "ssm"},
+	}
+	gf := parseOrFail(t, anywhereGuardfile)
+	var reached [][]string
+	fb, err := NewFallback(Config{Guardfile: gf, Run: func(_ context.Context, _ string, argv, _ []string) error {
+		reached = append(reached, argv)
+		return nil
+	}})
+	if err != nil {
+		t.Fatalf("NewFallback: %v", err)
+	}
+	for _, argv := range refused {
+		if err := fb.Forward(context.Background(), argv); err == nil {
+			t.Errorf("%v must be refused", argv)
+		}
+	}
+	if len(reached) != 0 {
+		t.Errorf("a refused call reached the binary: %v", reached)
+	}
+	for _, argv := range forwarded {
+		if err := fb.Forward(context.Background(), argv); err != nil {
+			t.Errorf("%v must be forwarded: %v", argv, err)
+		}
+	}
+	if len(reached) != len(forwarded) {
+		t.Errorf("forwarded %d calls, want %d", len(reached), len(forwarded))
+	}
+}
+
+func TestMatchAnywhereNeedsDefaultAllow(t *testing.T) {
+	_, err := buildWithhold(t, `wrap ward repo {
+    exec gh
+    can run list
+    withhold delete { match-anywhere; reason "x" }
+}`)
+	if err == nil {
+		t.Fatal("match-anywhere without default-allow must fail closed")
+	}
+}
+
+func TestWithoutMatchAnywhereTheStubStaysPositional(t *testing.T) {
+	gf := parseOrFail(t, strings.Replace(anywhereGuardfile, "        match-anywhere\n", "", 1))
+	reached := 0
+	fb, err := NewFallback(Config{Guardfile: gf, Run: func(context.Context, string, []string, []string) error {
+		reached++
+		return nil
+	}})
+	if err != nil {
+		t.Fatalf("NewFallback: %v", err)
+	}
+	_ = fb.Forward(context.Background(), []string{"--region", "x", "ssm", "delete-parameter"})
+	if reached != 1 {
+		t.Errorf("the keyword is opt-in, so a plain stub forwards this call (reached=%d)", reached)
+	}
+}

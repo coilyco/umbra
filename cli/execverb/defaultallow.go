@@ -91,6 +91,11 @@ func NewFallback(cfg Config) (*Fallback, error) {
 // Forward runs argv against the real binary. argv is the caller's, minus the
 // program name: a replacement is the tool, so its argv is the tool's argv.
 func (f *Fallback) Forward(ctx context.Context, argv []string) error {
+	for _, w := range f.gf.Withheld {
+		if w.Anywhere && w.matchesAnywhere(argv) {
+			return withheldAction(w)(ctx, nil)
+		}
+	}
 	// The synthesized grant carries no flag policy and no subcommand of its
 	// own, so the only refusals it can meet are the wrap-level ones.
 	g := Grant{Wildcard: true}
