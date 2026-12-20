@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/coilyco/umbra/pkg/exitcode"
@@ -81,10 +82,11 @@ func resolvePinned(bin string, selfInfo os.FileInfo) (string, error) {
 	return resolved, nil
 }
 
-// walkPath returns the first PATH entry holding an executable bin that is in
-// neither excludeDir nor selfInfo. Either may be nil, excluding nothing.
+// walkPath returns the first PATH entry holding bin outside excludeDir and selfInfo (nil
+// excludes nothing). On PATH, the walk starts after excludeDir. See the replacement doc.
 func walkPath(bin string, excludeDir, selfInfo os.FileInfo) (string, error) {
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+	entries := afterDir(filepath.SplitList(os.Getenv("PATH")), excludeDir)
+	for _, dir := range entries {
 		if dir == "" {
 			dir = "."
 		}
@@ -105,6 +107,23 @@ func walkPath(bin string, excludeDir, selfInfo os.FileInfo) (string, error) {
 		return candidate, nil
 	}
 	return "", recursionError(bin, "every PATH candidate was this replacement itself or absent")
+}
+
+// afterDir drops entries up to and including dir. All are kept when dir is nil or
+// not listed, as when the replacement runs by absolute path.
+func afterDir(entries []string, dir os.FileInfo) []string {
+	if dir == nil {
+		return entries
+	}
+	for i, entry := range entries {
+		if entry == "" {
+			entry = "."
+		}
+		if info, err := os.Stat(entry); err == nil && os.SameFile(info, dir) { //nolint:gosec // compares identity only
+			return entries[i+1:]
+		}
+	}
+	return entries
 }
 
 // sameFile reports whether path is the same file as info, following symlinks so
@@ -159,14 +178,48 @@ func Occluded(bin string) (string, []string, error) { return occlude(bin, nil) }
 // occlude resolves the real binary and the environment to run it under, shared
 // by the streamed and captured paths.
 func occlude(bin string, env []string) (string, []string, error) {
+	depth, err := replaceDepth(bin)
+	if err != nil {
+		return "", nil, err
+	}
 	resolved, err := ResolveReal(bin)
 	if err != nil {
 		return "", nil, err
 	}
+	env = append(append([]string(nil), env...), fmt.Sprintf("%s=%d", replaceDepthKey(bin), depth+1))
 	if override := childPath(); override != "" {
 		env = append(append([]string(nil), env...), override)
 	}
 	return resolved, env, nil
+}
+
+// ReplaceDepthEnv prefixes one per-tool counter, such as UMBRA_REPLACE_DEPTH_GIT, that
+// each replacement raises in its child and refuses past the limit, ending any loop.
+const ReplaceDepthEnv = "UMBRA_REPLACE_DEPTH_"
+
+const maxReplaceDepth = 4
+
+func replaceDepthKey(bin string) string {
+	key := []byte(strings.ToUpper(filepath.Base(bin)))
+	for i, c := range key {
+		if (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
+			key[i] = '_'
+		}
+	}
+	return ReplaceDepthEnv + string(key)
+}
+
+func replaceDepth(bin string) (int, error) {
+	key := replaceDepthKey(bin)
+	raw := os.Getenv(key)
+	if raw == "" {
+		return 0, nil
+	}
+	depth, err := strconv.Atoi(raw)
+	if err != nil || depth < 0 || depth >= maxReplaceDepth {
+		return 0, recursionError(bin, fmt.Sprintf("%s=%q means this call re-entered the %s replacement %d times", key, raw, bin, maxReplaceDepth))
+	}
+	return depth, nil
 }
 
 // childPath drops the replacement's own directory from the PATH its subprocess

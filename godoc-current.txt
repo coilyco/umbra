@@ -11,6 +11,11 @@ const IdentifyEnv = "UMBRA_IDENTIFY"
     IdentifyEnv asks a replacement to state what it is and exit. It cannot be a
     flag: every flag belongs to the tool being occluded.
 
+const ReplaceDepthEnv = "UMBRA_REPLACE_DEPTH_"
+    ReplaceDepthEnv prefixes one per-tool counter, such as
+    UMBRA_REPLACE_DEPTH_GIT, that each replacement raises in its child and
+    refuses past the limit, ending any loop.
+
 
 FUNCTIONS
 
