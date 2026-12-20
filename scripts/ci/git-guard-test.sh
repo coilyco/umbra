@@ -45,6 +45,14 @@ refused() {
   fi
 }
 
+refused '--delete on `push`' push --delete origin main
+refused '-d on `push`' push -d origin main
+refused '--prune on `push`' push --prune origin
+refused 'the deleting refspec :main on `push`' push origin :main
+refused 'a write to remote.origin.push as the forcing refspec +main:main' config remote.origin.push +main:main
+refused 'a write to alias.p' config alias.p 'push --force'
+refused '`commit-tree`, which writes a commit or ref without running a hook,' commit-tree HEAD
+refused '`update-ref`, which writes a commit or ref without running a hook,' update-ref HEAD x
 refused '-n on `commit`' commit -n -m x
 refused '-n on `commit`' commit -an -m x
 refused '--no-verify on `commit`' commit --no-verify -m x
@@ -73,6 +81,17 @@ printf '[core]\n\thooksPath = %s\n' "$work" >>"$tree/.git/config"
 refused "an effective core.hooksPath of '$work', outside the work tree" commit -m x
 refused "an effective core.hooksPath of '$work', outside the work tree" push origin main
 /usr/bin/git -C "$tree" config --unset core.hooksPath
+
+# A forcing refspec and an alias written straight into .git/config, past argv.
+printf '[remote "origin"]\n\tpush = +main:main\n' >>"$tree/.git/config"
+refused "an effective remote.origin.push of '+main:main' (the forcing refspec +main:main)" push
+refused "an effective remote.origin.push of '+main:main' (the forcing refspec +main:main)" -c remote.origin.url=x push origin
+/usr/bin/git -C "$tree" config --unset remote.origin.push
+printf '[alias]\n\tc = commit --no-verify\n\tsh = !git status\n' >>"$tree/.git/config"
+refused 'the alias `c` (--no-verify on `commit`)' c -m x
+refused 'the shell alias `sh`' sh
+/usr/bin/git -C "$tree" config --unset alias.c
+/usr/bin/git -C "$tree" config --unset alias.sh
 
 # Passes: the attributed commit that made the Python guard necessary, and a pre-verb flag.
 msg='Name <a@b.c> (d); $x'

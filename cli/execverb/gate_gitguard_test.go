@@ -74,6 +74,21 @@ func TestGitGuardRefusesWithThePythonGuardsWording(t *testing.T) {
 		{[]string{"-c", "remote.o.mirror=true", "status"}, "a mirror remote set on the command line"},
 		{[]string{"--config-env=alias.x=VAR", "status"}, "an alias defined on the command line"},
 		{[]string{"--config-env", "remote.o.mirror=VAR", "status"}, "a mirror remote set on the command line"},
+		{[]string{"push", "--delete", "origin", "main"}, "--delete on `push`"},
+		{[]string{"push", "--del", "origin", "main"}, "--delete on `push`"},
+		{[]string{"push", "-d", "origin", "main"}, "-d on `push`"},
+		{[]string{"push", "-ud", "origin", "main"}, "-d on `push`"},
+		{[]string{"push", "--prune", "origin"}, "--prune on `push`"},
+		{[]string{"push", "origin", ":main"}, "the deleting refspec :main on `push`"},
+		{[]string{"config", "remote.origin.push", "+main:main"}, "a write to remote.origin.push as the forcing refspec +main:main"},
+		{[]string{"config", "--add", "remote.origin.push", "+HEAD:refs/heads/main"}, "a write to remote.origin.push as the forcing refspec +HEAD:refs/heads/main"},
+		{[]string{"config", "remote.origin.push", ":main"}, "a write to remote.origin.push as the deleting refspec :main"},
+		{[]string{"config", "alias.p", "push --force"}, "a write to alias.p"},
+		{[]string{"config", "--global", "alias.c", "commit --no-verify"}, "a write to alias.c"},
+		{[]string{"config", "set", "ALIAS.c", "!git commit -n"}, "a write to ALIAS.c"},
+		{[]string{"commit-tree", "HEAD^{tree}"}, "`commit-tree`, which writes a commit or ref without running a hook,"},
+		{[]string{"update-ref", "HEAD", "abc"}, "`update-ref`, which writes a commit or ref without running a hook,"},
+		{[]string{"fast-import"}, "`fast-import`, which writes a commit or ref without running a hook,"},
 	}
 	for _, c := range cases {
 		ran, text, code := gitCall(t, gitGuardFile, c.argv...)
@@ -103,6 +118,8 @@ func TestGitGuardReadsTheEnvironment(t *testing.T) {
 }
 
 func TestGitGuardLetsOrdinaryCallsThrough(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
 	for _, argv := range [][]string{
 		{"status"},
 		{"-C", "/elsewhere", "status"},
@@ -121,6 +138,15 @@ func TestGitGuardLetsOrdinaryCallsThrough(t *testing.T) {
 		{"config", "--unset", "core.hooksPath"},
 		{"config", "remote.o.mirror", "false"},
 		{"config", "user.name", "Kai"},
+		{"config", "remote.origin.push", "HEAD"},
+		{"config", "--unset", "remote.origin.push"},
+		{"config", "alias.p", "--unset"},
+		{"push", "--dry-run", "origin", "main"},
+		{"push", "-n", "origin", "HEAD:refs/heads/x"},
+		{"push", "-o", "-d", "origin"},
+		{"write-tree"},
+		{"hash-object", "-w", "f"},
+		{"update-index", "--refresh"},
 		{"-c", "user.name=Kai", "status"},
 	} {
 		ran, text, code := gitCall(t, gitGuardFile, argv...)
@@ -220,6 +246,72 @@ func TestGitGuardAsksGitForTheEffectiveHooksPath(t *testing.T) {
 			t.Errorf("%s: ran=%v code=%d text=%q, want a refusal", name, ran, code, text)
 		case !c.refused && (len(ran) != 1 || code != 0):
 			t.Errorf("%s: ran=%v code=%d text=%q, want it forwarded", name, ran, code, text)
+		}
+	}
+}
+
+// repoWithConfig makes a work tree whose .git/config carries text.
+func repoWithConfig(t *testing.T, text string) string {
+	t.Helper()
+	repo := newRepo(t, func(string) string { return ".husky" })
+	f, err := os.OpenFile(filepath.Join(repo, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if _, err := f.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+	return repo
+}
+
+func TestGitGuardAsksGitForTheEffectivePushRefspec(t *testing.T) {
+	for name, c := range map[string]struct {
+		config  string
+		argv    []string
+		refused string
+	}{
+		"forcing refspec in the file":  {"[remote \"origin\"]\n\tpush = +main:main\n", []string{"push"}, "an effective remote.origin.push of '+main:main'"},
+		"deleting refspec in the file": {"[remote \"o\"]\n\tpush = :main\n", []string{"push", "o"}, "an effective remote.o.push of ':main'"},
+		"forcing refspec through -c":   {"", []string{"-c", "remote.origin.push=+HEAD:main", "push", "origin"}, "an effective remote.origin.push of '+HEAD:main'"},
+		"plain refspec":                {"[remote \"origin\"]\n\tpush = HEAD\n", []string{"push"}, ""},
+		"no refspec":                   {"", []string{"push"}, ""},
+		"forcing refspec, other verb":  {"[remote \"origin\"]\n\tpush = +main:main\n", []string{"fetch"}, ""},
+	} {
+		repo := repoWithConfig(t, c.config)
+		ran, text, code := gitCall(t, gitGuardFile, append([]string{"-C", repo}, c.argv...)...)
+		if c.refused == "" && (len(ran) != 1 || code != 0) {
+			t.Errorf("%s: ran=%v code=%d text=%q, want it forwarded", name, ran, code, text)
+		}
+		if c.refused != "" && (len(ran) > 0 || code != int(exitcode.PolicyDenied) || !strings.Contains(text, c.refused)) {
+			t.Errorf("%s: ran=%v code=%d text=%q, want a refusal naming %q", name, ran, code, text, c.refused)
+		}
+	}
+}
+
+func TestGitGuardExpandsAnAliasBeforeJudgingIt(t *testing.T) {
+	config := "[alias]\n\tc = commit --no-verify\n\tq = commit \"--no-verify\"\n\tsh = !git status\n\tfine = status\n" +
+		"\ta = b\n\tb = push --force\n\tloop = loop\n\tstatus = commit --no-verify\n"
+	repo := repoWithConfig(t, config)
+	for name, c := range map[string]struct {
+		verb    string
+		refused string
+	}{
+		"alias carrying --no-verify": {"c", "the alias `c` (--no-verify on `commit`)"},
+		"a quoted flag":              {"q", "the alias `q` (--no-verify on `commit`)"},
+		"a shell alias":              {"sh", "the shell alias `sh`"},
+		"a chain":                    {"a", "the alias `a` (the alias `b` (--force on `push`))"},
+		"a loop":                     {"loop", "nested deeper than"},
+		"a harmless alias":           {"fine", ""},
+		"a verb git runs first":      {"status", ""},
+		"no such alias":              {"nope", ""},
+	} {
+		ran, text, code := gitCall(t, gitGuardFile, "-C", repo, c.verb)
+		if c.refused == "" && (len(ran) != 1 || code != 0) {
+			t.Errorf("%s: ran=%v code=%d text=%q, want it forwarded", name, ran, code, text)
+		}
+		if c.refused != "" && (len(ran) > 0 || code != int(exitcode.PolicyDenied) || !strings.Contains(text, c.refused)) {
+			t.Errorf("%s: ran=%v code=%d text=%q, want a refusal naming %q", name, ran, code, text, c.refused)
 		}
 	}
 }
