@@ -233,8 +233,8 @@ Nothing else was written outside it.
 
 ## Where to go next
 
+* **[replacement](replacement.md)** - what you built here: the audit trail and the enforcement floor.
 * **[primitives](primitives.md)** - audit rows, the metacharacter gate, the exit codes.
 * **[mcpverb](mcpverb.md)** - the same policy over MCP tools, against a server it starts.
 * **[mcpverb-cli](mcpverb-cli.md)** - that dialect with KDL and a committed lock. Needs `npx`.
-* **[replacement](replacement.md)** - what you built here: the audit trail and the enforcement floor.
 * **[mcpapps](mcpapps.md)** - the MCP Apps host bridge, and what a widget is refused. Read this last.

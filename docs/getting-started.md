@@ -1,7 +1,8 @@
 # Getting started
 
-Two ways in. Pick the one that matches what you are building, then run the
-refusal at the bottom so you have watched the boundary hold once.
+Three ways in, shadowing a tool first. Pick the one that matches what you are
+building, then run the refusal at the bottom so you have watched the boundary
+hold once.
 
 ## Install umbra
 
@@ -22,7 +23,11 @@ Tagged releases also publish raw binaries and `SHA256SUMS` for Linux, macOS, and
 Windows on amd64 and arm64. umbra shells out to the Go toolchain to resolve
 locks and build, so Go has to be present.
 
-## Or import the primitives
+## Shadow a tool, generate a CLI, or import the primitives
+
+[The quickstart](../guides/quickstart.md) shadows `git` with a binary that
+reads and cannot push. It is the main mode. Generating a standalone CLI comes
+second, and the primitives below stand alone.
 
 Every package stands alone if you are adding a boundary to an existing
 [urfave/cli](https://github.com/urfave/cli) v3 app.
