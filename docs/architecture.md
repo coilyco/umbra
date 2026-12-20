@@ -14,7 +14,7 @@ It reaches an upstream service, so it belongs to the request surface. **An mcp s
 It is not, because the split is about what is guarded rather than about syscalls. `cli/` guards a subprocess the operator asked for, where argv **is** the request. An mcp stdio child is transport for a call whose real payload is a tool name and a JSON object, and it is never caller-supplied. The spawn still passes `pkg/policy`, the same argv gate `cli/` uses, so it gains no weaker check by living here. `pkg/mcpclient` holds the client itself, in the core rather than either surface, because it expresses no permission. `pkg/mcpapps` sits there for the same reason one step further out: it answers an MCP App's frames and holds a `Policy` interface with no rules behind it, so the guardfile stays the only place a widget's calls are declared ([mcpapps.md](mcpapps.md)).
 ## The shared core
 
-- **pkg** (`pkg/`) - everything the two surfaces share: audit, policy, scope, exit-code taxonomy, the config/cache plumbing, and the generic skill/command-tree renderers.
+- **pkg** (`pkg/`) - everything the two surfaces share: audit, policy, scope, [exit-code taxonomy](../pkg/exitcode/taxonomy.go), the config/cache plumbing, and the generic skill/command-tree renderers.
 
 ## Import rule
 
