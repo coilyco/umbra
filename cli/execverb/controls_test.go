@@ -120,3 +120,18 @@ func TestAllowOperandControlFailsWhenTheGateAdmitsMoreThanTheTokens(t *testing.T
 		t.Error("the shipped shape must hold")
 	}
 }
+
+func TestNegativeControlsRunBesideAnEmbedGrant(t *testing.T) {
+	cs := controlsFor(t, `wrap ward ops kube {
+	exec python3
+	can run get {
+		argv "-I"
+		embed "kubectl_read.py"
+		sealed
+	}
+	never run delete
+}`)
+	if len(cs) != 1 || !cs[0].Holds() {
+		t.Fatalf("controls = %+v, want the one never rule to hold", cs)
+	}
+}

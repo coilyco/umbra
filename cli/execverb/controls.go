@@ -3,6 +3,7 @@ package execverb
 import (
 	"context"
 	"errors"
+	"path/filepath"
 
 	"github.com/coilyco/umbra/cli/verb"
 	"github.com/coilyco/umbra/pkg/exitcode"
@@ -70,8 +71,14 @@ func control(ctx context.Context, gf, without *Guardfile, kind, label string, su
 // selector fails closed rather than executing on the host running the check.
 func invoke(ctx context.Context, gf *Guardfile, argv []string) (negcontrol.Outcome, error) {
 	var o negcontrol.Outcome
+	files, err := placeholderFiles(gf)
+	if err != nil {
+		return o, err
+	}
 	cfg := Config{
 		Guardfile: gf,
+		// Nothing spawns, so an `embed` slot only has to resolve.
+		EmbeddedFiles: files,
 		// The gate a generated binary runs, with no audit writer to open.
 		Wrap: func(s verb.Spec) cli.ActionFunc { return verb.Wrap(s, nil) },
 		Run: func(context.Context, string, []string, []string) error {
@@ -95,6 +102,20 @@ func invoke(ctx context.Context, gf *Guardfile, argv []string) (negcontrol.Outco
 		o.Code = exitcode.Of(err)
 	}
 	return o, nil
+}
+
+// placeholderFiles stands an absolute path in for every `embed` source, which
+// only a generated binary materializes.
+func placeholderFiles(gf *Guardfile) (map[string]string, error) {
+	files := map[string]string{}
+	for _, source := range gf.EmbedPaths() {
+		abs, err := filepath.Abs(filepath.Join("embedded", filepath.FromSlash(source)))
+		if err != nil {
+			return nil, err
+		}
+		files[source] = abs
+	}
+	return files, nil
 }
 
 // controlTree returns the command tree, the argv to run it with, and where an
