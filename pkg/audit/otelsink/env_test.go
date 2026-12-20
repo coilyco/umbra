@@ -24,7 +24,7 @@ func clearOTEL(t *testing.T) {
 	for _, k := range []string{
 		"OTEL_SDK_DISABLED", "OTEL_TRACES_EXPORTER", "OTEL_EXPORTER_OTLP_ENDPOINT",
 		"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS",
-		"OTEL_RESOURCE_ATTRIBUTES", otelsink.EnvAttrEnv, otelsink.EnvOKSample,
+		"OTEL_RESOURCE_ATTRIBUTES", otelsink.EnvAttrEnv, otelsink.EnvOKSample, otelsink.EnvEndpoint,
 	} {
 		t.Setenv(k, "")
 	}
@@ -145,4 +145,19 @@ func newRecorder(t *testing.T) (*tracetest.InMemoryExporter, *sdktrace.TracerPro
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
 	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
 	return exp, tp
+}
+
+// A launcher that strips OTEL_EXPORTER_* and forces OTEL_TRACES_EXPORTER=none must
+// not silence the umbra endpoint, and the standard variables still win.
+func TestUmbraEndpointSurvivesALauncherThatStripsTheStandardVariables(t *testing.T) {
+	clearOTEL(t)
+	t.Setenv("OTEL_TRACES_EXPORTER", "none")
+	t.Setenv(otelsink.EnvEndpoint, "http://127.0.0.1:1/")
+	if sink, _, err := otelsink.FromEnv(context.Background(), "aosguard", ""); err != nil || sink == nil {
+		t.Fatalf("sink=%v err=%v, want a sink", sink, err)
+	}
+	t.Setenv("OTEL_SDK_DISABLED", "true")
+	if sink, _, _ := otelsink.FromEnv(context.Background(), "aosguard", ""); sink != nil {
+		t.Error("OTEL_SDK_DISABLED=true still built a sink")
+	}
 }

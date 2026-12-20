@@ -2674,6 +2674,9 @@ const (
 	EnvAttrEnv = "UMBRA_OTEL_ATTR_ENV"
 	// EnvOKSample is the fraction of allowed calls exported, 0 to 1.
 	EnvOKSample = "UMBRA_OTEL_OK_SAMPLE"
+	// EnvEndpoint is an OTLP/HTTP base URL for a launcher that strips OTEL_EXPORTER_*
+	// from the seat. The standard variables win when set.
+	EnvEndpoint = "UMBRA_OTEL_ENDPOINT"
 )
     Environment names FromEnv reads, beside the standard OTEL_* set.
 

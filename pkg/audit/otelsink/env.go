@@ -17,6 +17,9 @@ const (
 	EnvAttrEnv = "UMBRA_OTEL_ATTR_ENV"
 	// EnvOKSample is the fraction of allowed calls exported, 0 to 1.
 	EnvOKSample = "UMBRA_OTEL_OK_SAMPLE"
+	// EnvEndpoint is an OTLP/HTTP base URL for a launcher that strips OTEL_EXPORTER_*
+	// from the seat. The standard variables win when set.
+	EnvEndpoint = "UMBRA_OTEL_ENDPOINT"
 )
 
 const (
@@ -41,6 +44,9 @@ func FromEnv(ctx context.Context, serviceName, version string) (*Sink, func(), e
 		ExportTimeout:  ExportTimeout,
 		ResourceAttrs:  attrsFromEnv(os.Getenv(EnvAttrEnv)),
 	}
+	if !standardEndpoint() {
+		cfg.Endpoint = strings.TrimRight(strings.TrimSpace(os.Getenv(EnvEndpoint)), "/") + "/v1/traces"
+	}
 	if _, ok := cfg.ResourceAttrs["host.name"]; !ok {
 		if h, err := os.Hostname(); err == nil && h != "" {
 			cfg.ResourceAttrs["host.name"] = h
@@ -60,15 +66,24 @@ func FromEnv(ctx context.Context, serviceName, version string) (*Sink, func(), e
 	return sink, flush, nil
 }
 
+func standardEndpoint() bool {
+	return strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")) != "" ||
+		strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")) != ""
+}
+
+// configured is false when disabled. OTEL_TRACES_EXPORTER=none ends the standard
+// path only, since a launcher sets it for its own telemetry, not for this one.
 func configured() bool {
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("OTEL_SDK_DISABLED")), "true") {
 		return false
 	}
+	if strings.TrimSpace(os.Getenv(EnvEndpoint)) != "" {
+		return true
+	}
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("OTEL_TRACES_EXPORTER")), "none") {
 		return false
 	}
-	return strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")) != "" ||
-		strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")) != ""
+	return standardEndpoint()
 }
 
 // attrsFromEnv resolves "key=VAR,key=VAR" against the live environment. An unset
