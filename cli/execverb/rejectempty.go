@@ -41,6 +41,18 @@ func emptyJSON(value any) bool {
 	}
 }
 
+// answerOf is what the final step printed. lastRaw is the step's response object,
+// which is never empty itself, so judging it would admit every answer.
+func answerOf(lastRaw []byte) []byte {
+	var resp struct {
+		Stdout *string `json:"stdout"`
+	}
+	if json.Unmarshal(lastRaw, &resp) != nil || resp.Stdout == nil {
+		return lastRaw
+	}
+	return []byte(*resp.Stdout)
+}
+
 // applyRejectEmpty refuses an empty answer, before fail-when so the precise
 // reason wins. Why it is not fail-when: docs/execverb-occlusion.md.
 func applyRejectEmpty(ea execAction, lastRaw []byte) error {

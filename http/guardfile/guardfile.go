@@ -201,8 +201,11 @@ type Action struct {
 	RejectEmpty bool
 
 	// ReadBacks are the assertions that must hold over the final response, in
-	// order. Exec dialect only, refused over http. See docs/execverb.md.
+	// order. See docs/execverb.md and docs/specverb-actions.md.
 	ReadBacks []ReadBack
+
+	// Cases prove the assertions above with canned output. Exec dialect only.
+	Cases []ActionCase
 
 	// MountVerb/MountResource: the two-arg `action <verb> <resource>` mount form
 	// shadows that leaf path. Empty for `action <name>`. See specverb-actions.md.
@@ -1007,6 +1010,8 @@ func applyActionChild(act *Action, c *kdl.Node) error {
 		return applyRejectEmpty(act, c)
 	case "read-back":
 		return applyReadBack(act, c)
+	case "must-refuse", "must-admit":
+		return applyActionCase(act, c)
 	default:
 		return applyActionStep(act, c)
 	}

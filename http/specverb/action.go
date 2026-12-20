@@ -122,6 +122,10 @@ func resolveAction(spec *spec, gf *guardfile.Guardfile, granted map[grantKey]gua
 		return actionDescriptor{}, fmt.Errorf(
 			"specverb: action %q: `reject-empty` is an exec-dialect control and this guardfile is served over http", a.Name)
 	}
+	if len(a.Cases) > 0 {
+		return actionDescriptor{}, fmt.Errorf(
+			"specverb: action %q: `must-refuse` and `must-admit` cases are exec-dialect only for now (fail-closed)", a.Name)
+	}
 	if err := validateReadBacks(a); err != nil {
 		return actionDescriptor{}, err
 	}
