@@ -64,6 +64,39 @@ wrap:
     - {verb: call, resource: drop_all}
 `
 
+const mcpTOML = `
+[wrap]
+command = ["example", "ops", "tracker"]
+
+[wrap.mcp]
+transport = "http"
+url = "https://example.com/mcp"
+auth = {scheme = "header-token", header = "Authorization", value = {env = "TOKEN"}}
+
+[[wrap.can]]
+verb = "call"
+resource = "list_issue"
+name = "list"
+describe = "List issues"
+fail_when = "length(issues) == ` + "`0`" + `"
+allow = [{field = "owner", matches = "^example$"}]
+deny = [{field = "repo", matches = "^secret"}]
+post_call = [{field = "owner", matches = "^example$"}]
+
+[wrap.can.widget]
+can = [{verb = "call", resource = "get_issue", allow = [{field = "owner", matches = "^example$"}]}, {verb = "connect", resource = "https://api.example.com"}]
+cannot = [{verb = "read", resource = "^file:"}]
+
+[[wrap.can]]
+verb = "call"
+resource = "delete_issue"
+destructive = true
+
+[[wrap.never]]
+verb = "call"
+resource = "drop_all"
+`
+
 const stdioKDL = `wrap example tool {
     mcp stdio {
         command "npx"
@@ -150,7 +183,7 @@ func sameParse[T any](t *testing.T, parse func([]byte) (T, error), kdl string, t
 }
 
 func TestMCPKeysParseAsTheirKDLTwin(t *testing.T) {
-	sameParse(t, mcpverb.Parse, mcpKDL, map[string]string{"g.yaml": mcpYAML})
+	sameParse(t, mcpverb.Parse, mcpKDL, map[string]string{"g.yaml": mcpYAML, "g.toml": mcpTOML})
 	sameParse(t, mcpverb.Parse, stdioKDL, map[string]string{"g.yaml": stdioYAML, "g.toml": stdioTOML})
 	sameParse(t, mcpverb.ParseUpstream, upstreamKDL, map[string]string{"g.yaml": upstreamYAML, "g.toml": upstreamTOML})
 }
