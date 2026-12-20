@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Follows the README install and guides/quickstart.md in an empty directory, no checkout,
 # and prints each command with its real output and exit code.
-# usage: scripts/install-check.sh brew|raw
+# usage: scripts/install-check.sh brew|raw|scoop
+# scoop expects umbra already installed, since Scoop installs from PowerShell.
 set -u
-mode=${1:?usage: install-check.sh brew|raw}
+mode=${1:?usage: install-check.sh brew|raw|scoop}
 work=$(mktemp -d)
 cd "$work" || exit 2
 fails=0
@@ -34,7 +35,7 @@ expect() {
 
 # brew exits 0 without installing when a cask named umbra is already there, so a
 # machine that has umbra proves nothing.
-if command -v umbra >/dev/null 2>&1; then
+if [ "$mode" != scoop ] && command -v umbra >/dev/null 2>&1; then
   printf 'NOT A CLEAN MACHINE: umbra is already at %s. Uninstall it first.\n' "$(command -v umbra)"
   exit 2
 fi

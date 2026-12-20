@@ -57,12 +57,18 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/install-check.sh
       - uses: actions/setup-go@v7
         with:
           go-version: stable
       - name: README install
         shell: pwsh
-        run: 'iex "& {$(irm get.scoop.sh)} -RunAsAdmin"; $env:PATH = "$HOME\scoop\shims;$env:PATH"; scoop bucket add coilyco https://github.com/coilyco/scoop-bucket; scoop install coilyco/umbra; umbra --version'
+        run: 'iex "& {$(irm get.scoop.sh)} -RunAsAdmin"; $env:PATH = "$HOME\scoop\shims;$env:PATH"; scoop bucket add coilyco https://github.com/coilyco/scoop-bucket; scoop install coilyco/umbra; umbra --version; "$HOME\scoop\shims" >> $env:GITHUB_PATH'
+      - name: Quickstart in Git Bash
+        shell: bash
+        run: scripts/install-check.sh scoop
   alert:
     name: alert on a failed scheduled check
     needs: [brew, raw, scoop]
