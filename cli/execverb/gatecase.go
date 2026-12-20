@@ -35,6 +35,15 @@ type CaseFixture struct {
 // casePlaceholder is replaced by the case's own temporary directory.
 const casePlaceholder = "{tmp}"
 
+func (g *Grant) addGateCase(c *kdl.Node) error {
+	gc, err := parseGateCase(c)
+	if err != nil {
+		return err
+	}
+	g.GateCases = append(g.GateCases, gc)
+	return nil
+}
+
 func parseGateCase(c *kdl.Node) (GateCase, error) {
 	name := c.Name()
 	args := c.Arguments()

@@ -11,6 +11,8 @@ The run prints one line per rule and a final count, and exits non-zero when any 
 umbra --project-root .umbra/guardfiles/aosguard controls
 ```
 
+An [`allow-operand`](execverb-allow-operand.md) exit opens a path, so it is held the other way round: its tokens must reach the binary, a token with an extra byte must be refused by the metacharacter gate, and removing the node must refuse the tokens. Its gates are stripped for the check, so the caller's environment cannot answer for it.
+
 ## Gate cases
 
 A gate's answer depends on the environment and the files it runs in, so a rule list cannot prove it. A grant carries the calls its gate must refuse or admit, beside the `gate`:

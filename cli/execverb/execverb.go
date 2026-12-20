@@ -194,16 +194,16 @@ func wildcardLeaf(name string, gf *Guardfile, g Grant, wrap func(verb.Spec) cli.
 	if err != nil {
 		return nil, err
 	}
+	argsFunc, onComplete := operandHooks(g)
 	return &cli.Command{
 		Name:            name,
 		Usage:           leafUsage(gf, g),
 		SkipFlagParsing: true,
 		Action: wrap(verb.Spec{
-			Name: strings.Join(gf.Group, "."),
-			ArgsFunc: func(c *cli.Command) (map[string]string, []string) {
-				return nil, c.Args().Slice()
-			},
-			Action: actionFor(gf, g, gates, run, host, providers),
+			Name:       strings.Join(gf.Group, "."),
+			ArgsFunc:   argsFunc,
+			OnComplete: onComplete,
+			Action:     actionFor(gf, g, gates, run, host, providers),
 		}),
 	}, nil
 }
@@ -272,16 +272,16 @@ func mountGrant(root *cli.Command, gf *Guardfile, g Grant, wrap func(verb.Spec) 
 	if err != nil {
 		return err
 	}
+	argsFunc, onComplete := operandHooks(g)
 	parent.Commands = append(parent.Commands, &cli.Command{
 		Name:            leafName,
 		Usage:           leafUsage(gf, g),
 		SkipFlagParsing: true, // every arg passes through to the wrapped binary
 		Action: wrap(verb.Spec{
-			Name: verbName,
-			ArgsFunc: func(c *cli.Command) (map[string]string, []string) {
-				return nil, c.Args().Slice()
-			},
-			Action: actionFor(gf, g, gates, run, host, providers),
+			Name:       verbName,
+			ArgsFunc:   argsFunc,
+			OnComplete: onComplete,
+			Action:     actionFor(gf, g, gates, run, host, providers),
 		}),
 	})
 	return nil

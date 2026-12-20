@@ -101,10 +101,12 @@ type Grant struct {
 
 	// Pins fix a flag's value: umbra supplies it and refuses a caller who
 	// passes a different one. See docs/execverb.md.
-	Pins     []FlagPin
-	Gates    []GateSpec
-	Whens    []WhenClause
-	Describe string
+	Pins []FlagPin
+	// AllowOperands are whole argv tokens the metacharacter gate skips.
+	AllowOperands []string
+	Gates         []GateSpec
+	Whens         []WhenClause
+	Describe      string
 
 	// GateCases are the calls `umbra controls` runs to prove the gates above.
 	GateCases []GateCase
@@ -755,12 +757,7 @@ func (g *Grant) applyGrantChild(c *kdl.Node) error {
 		g.Gates = append(g.Gates, gs)
 		return nil
 	case "must-refuse", "must-admit":
-		gc, err := parseGateCase(c)
-		if err != nil {
-			return err
-		}
-		g.GateCases = append(g.GateCases, gc)
-		return nil
+		return g.addGateCase(c)
 	case "when", "deny-when":
 		wc, err := parseWhen(c)
 		if err != nil {
@@ -770,6 +767,8 @@ func (g *Grant) applyGrantChild(c *kdl.Node) error {
 		return nil
 	case "argv", "embed", "sealed", "bin":
 		return g.applyGrantPin(c)
+	case "allow-operand":
+		return g.parseAllowOperand(c)
 	case "pin":
 		values := make([]string, 0, len(c.Arguments()))
 		for _, a := range c.Arguments() {
