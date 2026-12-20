@@ -57,7 +57,7 @@ func TestFromEnvExportsARefusalWithConfiguredAttributes(t *testing.T) {
 	clearOTEL(t)
 	var mu sync.Mutex
 	var body, key string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		body, key = string(b), r.Header.Get("x-honeycomb-team")
