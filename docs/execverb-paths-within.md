@@ -39,6 +39,7 @@ At least one of `root-env` and `root-parent-env` is required, and anything unkno
 ## What it does not do
 
 * **It reads argv, and argv is the only thing it sees.** Shell redirection, `cp`, `tee`, `dd of=`, `rsync --delete`, `git clean`, and an interpreter calling `unlink` never pass through it. The `find` arguments after `-exec` run a command the gate cannot read, unless `exec-allow` restricts which one.
+* **It checks, then the real tool resolves again.** A symlink swapped between the check and the real `rm` or `mv` can leave the roots (33 of 120 runs in a pressure test, COI-5496). That race needs a deliberate background loop, and it is accepted with the same weight as the PATH bypass below.
 * **It is a replacement's gate, so it is UX over an enforcement floor umbra does not own.** `/bin/rm` walks around a shim, as [the replacement doc](execverb-replacement.md) says.
 * **Its refusals are proved by [gate cases](negative-controls.md#gate-cases).** A gate's answer depends on the environment it runs in, so the guardfile carries `must-refuse` and `must-admit` cases that state the environment, and `umbra controls` fails when the gate is widened or narrowed past them.
 
