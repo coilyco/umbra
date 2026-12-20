@@ -387,6 +387,8 @@ type WithheldStub struct {
 	Subcommand  []string
 	Reason      string
 	Alternative []string
+	// Anywhere refuses the verb path wherever its words fall in argv.
+	Anywhere bool
 }
     WithheldStub is one deliberately-omitted verb, stated so it can be seen.
     See docs/execverb.md.

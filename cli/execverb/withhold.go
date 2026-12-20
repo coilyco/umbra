@@ -17,10 +17,24 @@ type WithheldStub struct {
 	Subcommand  []string
 	Reason      string
 	Alternative []string
+	// Anywhere refuses the verb path wherever its words fall in argv.
+	Anywhere bool
 }
 
 // Label renders the withheld verb's path for help and error text.
 func (w WithheldStub) Label() string { return strings.Join(w.Subcommand, " ") }
+
+// matchesAnywhere reports whether argv carries the verb's words in order, with
+// anything between them. A tool's global flags may precede or split the path.
+func (w WithheldStub) matchesAnywhere(argv []string) bool {
+	i := 0
+	for _, a := range argv {
+		if i < len(w.Subcommand) && a == w.Subcommand[i] {
+			i++
+		}
+	}
+	return i == len(w.Subcommand)
+}
 
 // parseWithhold reads a `withhold <subcommand...> { reason ...; alternative ... }`
 // node. Absence alone cannot say whether a verb is refused or simply missing.
@@ -49,6 +63,12 @@ func parseWithhold(n *kdl.Node) (WithheldStub, error) {
 
 func applyWithholdChild(w *WithheldStub, c *kdl.Node) error {
 	switch c.Name() {
+	case "match-anywhere":
+		if len(c.Arguments()) > 0 || len(c.Properties()) > 0 {
+			return fmt.Errorf("execverb: `withhold %s`: `match-anywhere` takes no arguments (fail-closed)", w.Label())
+		}
+		w.Anywhere = true
+		return nil
 	case "reason":
 		if len(c.Arguments()) != 1 {
 			return fmt.Errorf("execverb: `withhold %s`: `reason` takes one string", w.Label())
@@ -70,7 +90,7 @@ func applyWithholdChild(w *WithheldStub, c *kdl.Node) error {
 		}
 		return nil
 	default:
-		return fmt.Errorf("execverb: unknown `withhold` child %q (want reason | alternative; fail-closed)", c.Name())
+		return fmt.Errorf("execverb: unknown `withhold` child %q (want reason | alternative | match-anywhere; fail-closed)", c.Name())
 	}
 }
 
@@ -99,6 +119,9 @@ func validateWithheld(gf *Guardfile) error {
 			return fmt.Errorf("execverb: duplicate `withhold` for %q", label)
 		}
 		seen[label] = true
+		if err := validateAnywhere(gf, w); err != nil {
+			return err
+		}
 		// A stub shadowing a live grant would advertise a working verb as
 		// refused, and the grant would look revoked with nothing revoking it.
 		if granted[label] {
@@ -110,6 +133,15 @@ func validateWithheld(gf *Guardfile) error {
 		if alt != "" && !granted[alt] && !gf.DefaultAllow.Declared {
 			return fmt.Errorf("execverb: `withhold %s` names alternative %q, which this guardfile does not grant", label, alt)
 		}
+	}
+	return nil
+}
+
+// validateAnywhere refuses `match-anywhere` on a closed guardfile, which already
+// refuses what it does not name, so the keyword would promise an unperformed check.
+func validateAnywhere(gf *Guardfile, w WithheldStub) error {
+	if w.Anywhere && !gf.DefaultAllow.Declared {
+		return fmt.Errorf("execverb: `withhold %s` uses `match-anywhere`, which needs `default-allow`", w.Label())
 	}
 	return nil
 }
