@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/coilyco/umbra/cli/verb"
 	"github.com/coilyco/umbra/pkg/exitcode"
 	"github.com/coilyco/umbra/pkg/negcontrol"
 	"github.com/urfave/cli/v3"
@@ -33,7 +34,11 @@ func NegativeControls(ctx context.Context, gf *Guardfile) ([]negcontrol.Control,
 		}
 		out = append(out, c)
 	}
-	return out, nil
+	exits, err := operandControls(ctx, gf)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, exits...), nil
 }
 
 func control(ctx context.Context, gf, without *Guardfile, kind, label string, sub []string, want string) (negcontrol.Control, error) {
@@ -57,6 +62,8 @@ func invoke(ctx context.Context, gf *Guardfile, argv []string) (negcontrol.Outco
 	var o negcontrol.Outcome
 	cfg := Config{
 		Guardfile: gf,
+		// The gate a generated binary runs, with no audit writer to open.
+		Wrap: func(s verb.Spec) cli.ActionFunc { return verb.Wrap(s, nil) },
 		Run: func(context.Context, string, []string, []string) error {
 			o.Spawned = true
 			return nil

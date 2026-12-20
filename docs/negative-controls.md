@@ -11,6 +11,8 @@ The run prints one line per rule and a final count, and exits non-zero when any 
 umbra --project-root .umbra/guardfiles/aosguard controls
 ```
 
+An [`allow-operand`](execverb-allow-operand.md) exit opens a path, so it is held the other way round: its tokens must reach the binary, a token with an extra byte must be refused by the metacharacter gate, and removing the node must refuse the tokens. Its gates are stripped for the check, so the caller's environment cannot answer for it.
+
 ## What it observes, and what it does not
 
 Refusal is judged from the observed exit and error text of a real invocation. It is never judged from which commands happen to be mounted, since an unmounted path is refused anyway. And it is never judged from the audit log, which has no row for these calls (`teable:coilyco-flight-deck/umbra#8121`).

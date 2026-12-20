@@ -12,8 +12,8 @@ import (
 
 // Environment names FromEnv reads, beside the standard OTEL_* set.
 const (
-	// EnvAttrEnv maps span attribute keys to env var names, read at call time:
-	// "seat.name=SEAT_VAR,seat.role=ROLE_VAR".
+	// EnvAttrEnv maps span attribute keys to the variables holding their values,
+	// "seat.name=SEAT_VAR", read at call time because they differ per session.
 	EnvAttrEnv = "UMBRA_OTEL_ATTR_ENV"
 	// EnvOKSample is the fraction of allowed calls exported, 0 to 1.
 	EnvOKSample = "UMBRA_OTEL_OK_SAMPLE"
@@ -28,8 +28,8 @@ const (
 	FlushBudget = 750 * time.Millisecond
 )
 
-// FromEnv wires a Sink from the OTEL_EXPORTER_OTLP_* environment, or returns a nil
-// Sink and a no-op flush when unconfigured or disabled. flush waits at most FlushBudget.
+// FromEnv wires a Sink from the standard OTEL_EXPORTER_OTLP_* environment, or
+// returns a nil Sink and a no-op flush when unset. See docs/audit-spans.md.
 func FromEnv(ctx context.Context, serviceName, version string) (*Sink, func(), error) {
 	if !configured() {
 		return nil, func() {}, nil
@@ -71,8 +71,8 @@ func configured() bool {
 		strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")) != ""
 }
 
-// attrsFromEnv resolves "key=VAR,key=VAR" against the live environment. An unset or
-// empty variable contributes nothing, so a column is never a column of blanks.
+// attrsFromEnv resolves "key=VAR,key=VAR" against the live environment. An unset
+// or empty variable contributes nothing.
 func attrsFromEnv(spec string) map[string]string {
 	out := map[string]string{}
 	for _, pair := range strings.Split(spec, ",") {
