@@ -2,6 +2,7 @@ package execverb
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -21,16 +22,16 @@ func applyPins(args []string, g Grant) ([]string, error) {
 	out := append([]string{}, args...)
 	for _, p := range g.Pins {
 		got := flagValues(out, p.Flag)
-		if len(got) == 0 {
-			out = append(out, p.Flag, p.Value)
-			continue
-		}
 		for _, v := range got {
 			if v != p.Value {
 				return nil, fmt.Errorf(
 					"`%s` pins %s to %q, and this call passes %q. Drop the flag and let the guardfile supply it",
 					g.subcommandLabel(), p.Flag, p.Value, v)
 			}
+		}
+		if !hasOwnFlag(out, p.Flag, g.ValueFlags) {
+			// Ahead of `--`, or the tool would read the pin as data.
+			out = slices.Insert(out, terminator(out), p.Flag, p.Value)
 		}
 	}
 	return out, nil
