@@ -70,5 +70,6 @@ Both of these are limits of the closed default rather than of replacements:
 [`default-allow`](execverb-default-allow.md) forwards a pre-verb flag and every
 unnamed verb, so a replacement can name only its boundary.
 
-- **Pre-verb global flags are not mounted.** `git -C /elsewhere status` is refused, because the flag arrives before any grant claims it. Tracked at `teable:coilyco-flight-deck/umbra#7324`.
+- **Pre-verb global flags are not mounted.** `git -C /elsewhere status` is refused, because the flag arrives before any grant claims it. A `can run "*"` funnel sees them, which is how [a guarded git](execverb-git-guard.md) works. Tracked at `teable:coilyco-flight-deck/umbra#7324`.
+- **A child's failure exits 3 and prints a line**, unless the wrap declares `inherit-exit-status`, which passes the tool's own status through silently.
 - **One tool per binary.** The busybox shape, one binary dispatching on `argv[0]` behind a symlink farm, is not what this builds.

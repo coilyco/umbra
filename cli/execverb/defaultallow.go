@@ -103,7 +103,7 @@ func (f *Fallback) Forward(ctx context.Context, argv []string) error {
 	}
 	full := append(append([]string{}, f.gf.ArgvPrefix...), argv...)
 	if err := f.run(ctx, f.gf.Bin, full, env); err != nil {
-		return exitcode.New(exitcode.UpstreamFailed, "upstream_failed", err, "the wrapped command failed")
+		return upstreamFailed(f.gf, err)
 	}
 	return nil
 }
@@ -115,15 +115,15 @@ func InstallFallback(root *cli.Command, gf *Guardfile, fb *Fallback) {
 		installUnmatched(root, func(ctx context.Context, cmd *cli.Command, name string) {
 			err := fb.refuse(ctx, cmd, name, RefuseUngranted(gf, name))
 			fmt.Fprintf(os.Stderr, "%s: %v\n", gf.Occlude, err)
-			os.Exit(exitcode.Of(err))
+			os.Exit(exitcode.Status(err))
 		})
 		return
 	}
 	installForward(root, fb, func() []string { return os.Args[1:] }, func(err error) {
-		if err != nil {
+		if err != nil && !exitcode.Quiet(err) {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", gf.label(), err)
 		}
-		os.Exit(exitcode.Of(err))
+		os.Exit(exitcode.Status(err))
 	})
 }
 

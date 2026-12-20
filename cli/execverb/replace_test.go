@@ -3,6 +3,8 @@ package execverb
 import (
 	"context"
 	"errors"
+	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -140,4 +142,58 @@ func hintOf(err error) string {
 		return coded.HintText()
 	}
 	return ""
+}
+
+const inheritGuardfile = `wrap seat git {
+    exec git
+    replace
+    inherit-exit-status
+    can run "*"
+}`
+
+// exitingRun is a Runner whose child exits with status, as a real one does.
+func exitingRun(status string) Runner {
+	return func(ctx context.Context, _ string, _, _ []string) error {
+		return exec.CommandContext(ctx, "sh", "-c", "exit "+status).Run()
+	}
+}
+
+// A replacement stands in for the tool, so `git diff --quiet` has to answer 1,
+// while the audit taxonomy still reads it as upstream: a child's 2 is no refusal.
+func TestInheritExitStatusPassesTheChildStatusThroughSilently(t *testing.T) {
+	for _, status := range []string{"1", "2", "5", "128"} {
+		app, err := BuildReplacement(Config{Guardfile: parseOrFail(t, inheritGuardfile), Run: exitingRun(status)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = app.Run(context.Background(), []string{"git", "diff", "--quiet"})
+		want, _ := strconv.Atoi(status)
+		if err == nil || exitcode.Status(err) != want || !exitcode.Quiet(err) || exitcode.Of(err) != exitcode.UpstreamFailed {
+			t.Errorf("child status %s: err=%v status=%d quiet=%v taxonomy=%d, want status %d, quiet, upstream_failed",
+				status, err, exitcode.Status(err), exitcode.Quiet(err), exitcode.Of(err), want)
+		}
+	}
+}
+
+func TestWithoutInheritExitStatusAChildFailureIsExitThree(t *testing.T) {
+	app, err := BuildReplacement(Config{Guardfile: parseOrFail(t, strings.Replace(inheritGuardfile, "inherit-exit-status\n", "", 1)), Run: exitingRun("1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = app.Run(context.Background(), []string{"git", "diff"})
+	if err == nil || exitcode.Status(err) != exitcode.UpstreamFailed || exitcode.Quiet(err) {
+		t.Errorf("err=%v status=%d quiet=%v, want the existing exit 3 with its message", err, exitcode.Status(err), exitcode.Quiet(err))
+	}
+}
+
+func TestInheritExitStatusFailsClosed(t *testing.T) {
+	for name, src := range map[string]string{
+		"without replace":  `wrap seat git { exec git; inherit-exit-status; can run "*" }`,
+		"with an argument": `wrap seat git { exec git; replace; inherit-exit-status "yes"; can run "*" }`,
+		"with a body":      `wrap seat git { exec git; replace; inherit-exit-status { x }; can run "*" }`,
+	} {
+		if _, err := Parse([]byte(src)); err == nil {
+			t.Errorf("%s must fail closed", name)
+		}
+	}
 }

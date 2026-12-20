@@ -60,6 +60,10 @@ type Spec struct {
 	// true only for pass-throughs whose argv goes straight through execve to
 	SkipPolicy bool
 
+	// StampPolicySkipped marks the audit row when a guardfile chose to skip the
+	// screen (`allow-metacharacters`), unlike a SkipPolicy with no argv to screen.
+	StampPolicySkipped bool
+
 	// OnComplete, if set, runs inside writer.Wrap after Action returns and
 	// before the audit record is appended. Receives a pointer to the record
 	OnComplete func(*audit.Record)
@@ -145,6 +149,7 @@ func buildBaseRecord(spec Spec, argv []string) audit.Record {
 		ID:              spec.IDOverride,
 		Verb:            spec.Name,
 		Argv:            argv,
+		PolicySkipped:   spec.StampPolicySkipped,
 		RepoRoot:        scope.RepoRoot(cwd), // forensic-only: where cwd was, "" outside any repo
 		CWDSubprocess:   cwd,
 		CWDAtInvocation: invokeCWD,
