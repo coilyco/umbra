@@ -22,9 +22,8 @@ type Sink struct {
 	tracer trace.Tracer
 	// Now backstops a record with no timestamp; tests override it.
 	Now func() time.Time
-	// OKSample is the fraction of outcome-ok spans kept. Refused, failed and
-	// internal spans are always kept. Zero keeps every span, and a negative
-	// value drops every outcome-ok span.
+	// OKSample is the fraction of outcome-ok spans kept, other spans always.
+	// Zero keeps every span, and a negative value drops every outcome-ok span.
 	OKSample float64
 	// Rand draws the sample; tests override it. Nil uses math/rand/v2.
 	Rand func() float64

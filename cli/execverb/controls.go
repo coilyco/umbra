@@ -9,8 +9,8 @@ import (
 	"github.com/urfave/cli/v3"
 )
 
-// NegativeControls invokes every `never run` and `withhold` in gf, spawning
-// nothing, then again with each removed. See docs/negative-controls.md.
+// NegativeControls invokes every `never run`, `withhold` and gate case in gf,
+// spawning nothing, then again with each removed. See docs/negative-controls.md.
 func NegativeControls(ctx context.Context, gf *Guardfile) ([]negcontrol.Control, error) {
 	var out []negcontrol.Control
 	for i, r := range gf.NeverRules {
@@ -33,7 +33,11 @@ func NegativeControls(ctx context.Context, gf *Guardfile) ([]negcontrol.Control,
 		}
 		out = append(out, c)
 	}
-	return out, nil
+	gates, err := gateControls(ctx, gf)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, gates...), nil
 }
 
 func control(ctx context.Context, gf, without *Guardfile, kind, label string, sub []string, want string) (negcontrol.Control, error) {

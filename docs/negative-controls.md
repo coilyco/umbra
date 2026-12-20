@@ -11,6 +11,38 @@ The run prints one line per rule and a final count, and exits non-zero when any 
 umbra --project-root .umbra/guardfiles/aosguard controls
 ```
 
+## Gate cases
+
+A gate's answer depends on the environment and the files it runs in, so a rule list cannot prove it. A grant carries the calls its gate must refuse or admit, beside the `gate`:
+
+```kdl
+can run "*" {
+    gate paths-within { operands "positional"; root-parent-env "AOS_NATIVE_SESSION_PROJECTS" }
+    must-refuse "link out of the shadow" {
+        dir "{tmp}/shadow/projects"
+        dir "{tmp}/outside"
+        symlink "{tmp}/shadow/projects/link" "{tmp}/outside"
+        env "AOS_NATIVE_SESSION_PROJECTS" "{tmp}/shadow/projects"
+        cwd "{tmp}/shadow/projects"
+        argv "link/f"
+    }
+    must-admit "inside the shadow" {
+        env "AOS_NATIVE_SESSION_PROJECTS" "{tmp}/shadow/projects"
+        argv "{tmp}/shadow/projects/x"
+    }
+}
+```
+
+* **`must-refuse`** holds when the call exits `policy_denied` with the gate's own text, spawns nothing, and reaches the binary once that gate is removed. A gate that was widened, switched off or removed fails it.
+* **`must-admit`** holds when the call reaches the binary. A gate that was narrowed past a call it has to allow fails it.
+* **`gate="<name>"`** says which gate a case proves. It is needed only when the grant carries more than one, and a case with no gate to prove fails the parse.
+* **`env "NAME" "value"`** is the whole environment of the case apart from `HOME`, `USERPROFILE`, `PATH` and the temporary-directory variables. An ambient variable never reaches a case, so an unset one is how a case pins "inert when nothing is named".
+* **`cwd`** is where the call runs, for relative operands and `..`. It defaults to the case's own directory.
+* **`{tmp}`** is a fresh directory per case, removed after it. `dir`, `file` and `symlink` build files there, and each must sit under `{tmp}`, which is how a case pins a symlink through a parent. A symlink's target may point anywhere.
+* **`argv`** is what the caller types, run through the same command tree as a live call. Any argument check that tree carries runs on a case too.
+
+The environment and working directory are swapped for each case and restored after, so the check is not safe to run concurrently with anything that reads either.
+
 ## What it observes, and what it does not
 
 Refusal is judged from the observed exit and error text of a real invocation. It is never judged from which commands happen to be mounted, since an unmounted path is refused anyway. And it is never judged from the audit log, which has no row for these calls (`teable:coilyco-flight-deck/umbra#8121`).

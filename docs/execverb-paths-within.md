@@ -39,4 +39,4 @@ At least one of `root-env` and `root-parent-env` is required, and anything unkno
 
 * **It reads argv, and argv is the only thing it sees.** Shell redirection, `cp`, `tee`, `dd of=`, `rsync --delete`, `git clean`, and an interpreter calling `unlink` never pass through it. The `find` arguments after `-exec` run a command the gate cannot read.
 * **It is a replacement's gate, so it is UX over an enforcement floor umbra does not own.** `/bin/rm` walks around a shim, as [the replacement doc](execverb-replacement.md) says.
-* **[Negative controls](negative-controls.md) do not cover it.** `umbra controls` invokes `never`, `cannot` and `withhold` rules, and a gate's answer depends on the environment it runs in, so the tests beside the gate carry that proof.
+* **Its refusals are proved by [gate cases](negative-controls.md#gate-cases).** A gate's answer depends on the environment it runs in, so the guardfile carries `must-refuse` and `must-admit` cases that state the environment, and `umbra controls` fails when the gate is widened or narrowed past them.

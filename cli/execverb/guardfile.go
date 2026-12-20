@@ -106,6 +106,9 @@ type Grant struct {
 	Whens    []WhenClause
 	Describe string
 
+	// GateCases are the calls `umbra controls` runs to prove the gates above.
+	GateCases []GateCase
+
 	// Argv is the per-grant `argv` override: tokens appended after argv-prefix
 	// in place of Subcommand. ArgvSet marks an explicit (maybe empty) override.
 	Argv    []string
@@ -704,6 +707,9 @@ func (g Grant) validateShape() error {
 	if g.Sealed && !g.ArgvSet {
 		return fmt.Errorf("execverb: grant %q: `sealed` requires a pinned `argv` (nothing to seal without it; fail-closed)", g.subcommandLabel())
 	}
+	if err := g.validateGateCases(); err != nil {
+		return err
+	}
 	return g.validatePositionalSelectors()
 }
 
@@ -747,6 +753,13 @@ func (g *Grant) applyGrantChild(c *kdl.Node) error {
 			return err
 		}
 		g.Gates = append(g.Gates, gs)
+		return nil
+	case "must-refuse", "must-admit":
+		gc, err := parseGateCase(c)
+		if err != nil {
+			return err
+		}
+		g.GateCases = append(g.GateCases, gc)
 		return nil
 	case "when", "deny-when":
 		wc, err := parseWhen(c)

@@ -12,10 +12,8 @@ import (
 
 // Environment names FromEnv reads, beside the standard OTEL_* set.
 const (
-	// EnvAttrEnv maps span attribute keys to the environment variables that
-	// hold their values: "seat.name=SEAT_VAR,seat.role=ROLE_VAR". The names are
-	// config so the library stays free of any one consumer's variables, and the
-	// values are read at call time because they differ per session.
+	// EnvAttrEnv maps span attribute keys to the variables holding their values:
+	// "seat.name=SEAT_VAR,seat.role=ROLE_VAR". Values are read at call time.
 	EnvAttrEnv = "UMBRA_OTEL_ATTR_ENV"
 	// EnvOKSample is the fraction of allowed calls exported, 0 to 1.
 	EnvOKSample = "UMBRA_OTEL_OK_SAMPLE"
@@ -30,15 +28,8 @@ const (
 	FlushBudget = 750 * time.Millisecond
 )
 
-// FromEnv wires a Sink from the standard OTEL_EXPORTER_OTLP_* environment, so
-// the endpoint and headers are config and never literals. With no endpoint set,
-// or OTEL_SDK_DISABLED=true, or OTEL_TRACES_EXPORTER=none, it returns a nil
-// Sink and a no-op flush: an unconfigured host is not a failure.
-//
-// Export is batched off the calling path. flush runs once at process exit and
-// waits at most FlushBudget, so an unreachable collector costs that bound and
-// no more, and nothing an export hits is printed. FromEnv installs a global
-// OTel error handler that discards, since a guard's stderr belongs to its caller.
+// FromEnv wires a Sink from the OTEL_EXPORTER_OTLP_* environment, or a nil Sink
+// and no-op flush when unset or disabled. Flush waits at most FlushBudget.
 func FromEnv(ctx context.Context, serviceName, version string) (*Sink, func(), error) {
 	if !configured() {
 		return nil, func() {}, nil
@@ -80,9 +71,8 @@ func configured() bool {
 		strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")) != ""
 }
 
-// attrsFromEnv resolves "key=VAR,key=VAR" against the live environment. A
-// variable that is unset or empty contributes nothing, so a column is never a
-// column of blanks.
+// attrsFromEnv resolves "key=VAR,key=VAR" against the live environment. An unset
+// or empty variable contributes nothing.
 func attrsFromEnv(spec string) map[string]string {
 	out := map[string]string{}
 	for _, pair := range strings.Split(spec, ",") {

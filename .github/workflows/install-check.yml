@@ -62,12 +62,7 @@ jobs:
           go-version: stable
       - name: README install
         shell: pwsh
-        run: |
-          iex "& {$(irm get.scoop.sh)} -RunAsAdmin"
-          $env:PATH = "$HOME\scoop\shims;$env:PATH"
-          scoop bucket add coilyco https://github.com/coilyco/scoop-bucket
-          scoop install coilyco/umbra
-          umbra --version
+        run: iex "& {$(irm get.scoop.sh)} -RunAsAdmin"; $env:PATH = "$HOME\scoop\shims;$env:PATH"; scoop bucket add coilyco https://github.com/coilyco/scoop-bucket; scoop install coilyco/umbra; umbra --version
   alert:
     name: alert on a failed scheduled check
     needs: [brew, raw, scoop]

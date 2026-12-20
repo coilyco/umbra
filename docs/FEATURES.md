@@ -8,7 +8,7 @@ Inventory of umbra today, grouped by **guarded surface** over a shared `pkg/`. S
 - **execverb default-allow** - A wrap declaring `default-allow` inverts the dialect's closed default for that wrap alone: an unnamed verb is forwarded to the wrapped binary and the guardfile names only what it refuses or constrains. The declaration requires a `reason`, the wrap-level guards and env injections still bind on a forwarded call, and the shapes where it would have two answers (a `can run *` funnel, an `allow` list, or naming nothing at all) fail closed at parse. See [default-allow](execverb-default-allow.md).
 - **execverb replacements** - A wrap declaring `replace` builds a binary installed under the wrapped tool's own name rather than as a verb under a driver's tree, so the guardfile's grants are the whole tool a caller sees. See [occluded replacement binaries](execverb-replacement.md).
 - **execverb paths-within** - A `gate` confining a call's path operands to run-time directories, so a replacement `rm`, `mv` or `find` can stay inside a session shadow. See [paths-within](execverb-paths-within.md).
-- **negative controls** - `umbra controls` invokes every `never`, `cannot` and `withhold` rule, then again without it, and fails if one does not hold. See [negative controls](negative-controls.md).
+- **negative controls** - `umbra controls` invokes every `never`, `cannot` and `withhold` rule and gate case, then again without it, and fails if one does not hold. See [negative controls](negative-controls.md).
 - **verb** - Middleware wrapping every `*cli.Command.Action` in the validate -> execute -> audit pipeline, with audited argv and env injection.
 
 ## HTTP request surface (`http/`)

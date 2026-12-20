@@ -58,7 +58,7 @@ func WriteControls(w io.Writer, results []ControlResult) error {
 	var all []negcontrol.Control
 	for _, r := range results {
 		if len(r.Controls) == 0 {
-			_, _ = fmt.Fprintf(w, "%s: no never or withhold rules\n", r.Member)
+			_, _ = fmt.Fprintf(w, "%s: no never, withhold or gate cases\n", r.Member)
 		}
 		for _, c := range r.Controls {
 			mark := "holds"
