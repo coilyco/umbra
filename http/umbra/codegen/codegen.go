@@ -304,6 +304,7 @@ import (
 	"time"
 {{end}}
 	"github.com/coilyco/umbra/pkg/audit"
+	"github.com/coilyco/umbra/pkg/audit/otelsink"
 	"github.com/coilyco/umbra/pkg/config"
 	"github.com/coilyco/umbra/pkg/exitcode"
 	"github.com/coilyco/umbra/pkg/valuesource"
@@ -336,7 +337,9 @@ var embeddedFile{{$i}}_{{$j}} []byte
 var Version = "dev"
 
 func main() {
-	if err := run(); err != nil {
+	err := run()
+	flushTelemetry()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "{{.Binary}}:", err)
 		// The code the error declares, so an orchestrator can separate a policy
 		// refusal from a tool failure without parsing prose.
@@ -354,6 +357,7 @@ func unknownVerb(_ context.Context, cmd *cli.Command, name string) {
 	verb.LogReject(unknownVerbAudit, strings.ReplaceAll(cmd.FullName(), " ", ".")+"."+name, os.Args,
 		exitcode.New(exitcode.UserError, "user_error", err, "run --help for the verbs this binary grants"))
 	fmt.Fprintf(os.Stderr, "{{.Binary}}: %v\n", err)
+	flushTelemetry()
 	os.Exit(exitcode.UserError)
 }
 
@@ -580,8 +584,18 @@ func auditWriter() *audit.Writer {
 		fmt.Fprintf(os.Stderr, "{{.Binary}}: fatal: %v\n", err)
 		os.Exit(2)
 	}
+	// Spans export only when OTEL_EXPORTER_OTLP_ENDPOINT is set. A failure to
+	// build the provider leaves the binary running without telemetry.
+	if sink, flush, err := otelsink.FromEnv(context.Background(), "{{.Binary}}", Version); err == nil && sink != nil {
+		w.Sinks = append(w.Sinks, sink)
+		flushTelemetry = flush
+	}
 	return w
 }
+
+// flushTelemetry drains the span exporter within otelsink.FlushBudget. It is a
+// no-op until auditWriter wires a sink, and every exit path calls it.
+var flushTelemetry = func() {}
 
 func wrapWith(w *audit.Writer) func(verb.Spec) cli.ActionFunc {
 	return func(s verb.Spec) cli.ActionFunc { return verb.Wrap(s, w) }
