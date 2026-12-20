@@ -10,20 +10,24 @@ fails=0
 
 run() {
   printf '\n$ %s\n' "$*"
-  bash -c "$*" 2>&1
+  out=$(bash -c "$*" 2>&1)
   code=$?
-  printf '[exit %s]\n' "$code"
+  printf '%s\n[exit %s]\n' "$out" "$code"
   return "$code"
 }
 
-# expect <exit code> <command>: the transcript line plus a failure when the code differs.
+# expect <exit code> <command> [text the output must contain]: a failure when either differs.
 expect() {
   want=$1
-  shift
-  run "$@"
+  cmd=$2
+  need=${3:-}
+  run "$cmd"
   got=$?
   if [ "$got" -ne "$want" ]; then
-    printf 'CHECK FAILED: wanted exit %s from: %s\n' "$want" "$*"
+    printf 'CHECK FAILED: wanted exit %s from: %s\n' "$want" "$cmd"
+    fails=$((fails + 1))
+  elif [ -n "$need" ] && ! printf '%s' "$out" | grep -qF -- "$need"; then
+    printf 'CHECK FAILED: output of %s lacks: %s\n' "$cmd" "$need"
     fails=$((fails + 1))
   fi
 }
@@ -44,8 +48,8 @@ raw)
   ;;
 esac
 
-expect 0 'umbra --version'
-expect 0 'go version'
+expect 0 'umbra --version' 'umbra version v'
+expect 0 'go version' 'go version go'
 expect 0 'mkdir -p demo/.umbra'
 cd demo || exit 2
 cat > .umbra/git.guardfile.kdl <<'KDL'
@@ -68,18 +72,21 @@ wrap example git {
     }
 }
 KDL
-expect 0 'umbra lock'
-expect 0 'umbra install --shim-dir ./shims'
+expect 0 'umbra lock' 'umbra: locked specverb.lock'
+expect 0 'git init -q repo && touch repo/a.txt'
+expect 0 'umbra install --shim-dir ./shims' 'umbra: installed git as shims/git'
 expect 0 'which git'
 export PATH="$PWD/shims:$PATH"
 expect 0 'which git'
-expect 0 'git --help'
-expect 0 'git status --short'
-expect 2 'git commit --no-verify -m x'
-expect 2 'git push'
-expect 2 'git rebase'
-expect 2 'git fetch'
-expect 0 'umbra doctor --shim-dir ./shims'
+expect 0 'git --help' 'push     NOT AVAILABLE - withheld by policy.'
+cd repo || exit 2
+expect 0 'git status --short' '?? a.txt'
+expect 2 'git commit --no-verify -m x' 'git: flag "--no-verify" is denied for `commit`'
+expect 2 'git push' 'git: `push` is withheld:'
+expect 2 'git rebase' 'git: `git rebase` is not granted'
+expect 2 'git fetch' 'git: `git fetch` is not granted'
+cd .. || exit 2
+expect 0 'umbra doctor --shim-dir ./shims' '3 of 4 checks hold'
 
 printf '\n%s check(s) failed\n' "$fails"
 [ "$fails" -eq 0 ]

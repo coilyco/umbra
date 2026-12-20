@@ -29,7 +29,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: scripts/install-check.sh
-          sparse-checkout-cache: false
       - uses: actions/setup-go@v7
         with:
           go-version: stable
@@ -39,13 +38,33 @@ jobs:
       - name: README install and quickstart
         run: scripts/install-check.sh brew
   raw:
-    name: release binary in a golang container
+    name: release binary in ${{ matrix.image }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    container: golang:latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [golang:latest, golang:1.24]
     steps:
       - uses: actions/checkout@v7
         with:
           sparse-checkout: scripts/install-check.sh
       - name: Release binary and quickstart
         run: scripts/install-check.sh raw
+  scoop:
+    name: scoop on windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: README install
+        shell: pwsh
+        run: |
+          iex "& {$(irm get.scoop.sh)} -RunAsAdmin"
+          $env:PATH = "$HOME\scoop\shims;$env:PATH"
+          scoop bucket add coilyco https://github.com/coilyco/scoop-bucket
+          scoop install coilyco/umbra
+          umbra --version

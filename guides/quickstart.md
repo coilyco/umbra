@@ -69,6 +69,13 @@ wrap example git {
 }
 ```
 
+The shim needs a repository to read, so make one now. `init` is not one of the
+four verbs, so do this before the shim is on your PATH:
+
+```sh
+git init -q repo && touch repo/a.txt
+```
+
 Four verbs granted out of git's hundred and forty. One flag denied on one of
 them. One verb withheld with a reason attached. Everything else is unmentioned,
 and unmentioned is the interesting part.
@@ -149,6 +156,7 @@ a refusal from a tool failure without reading English, and the message says whic
 kind of refusal it was.
 
 ```sh
+cd repo
 git status --short
 ```
 
@@ -199,6 +207,7 @@ denied here. Four verbs were granted and everything else is not there.
 ## 6. Check your work
 
 ```sh
+cd ..
 umbra doctor --shim-dir ./shims
 ```
 
