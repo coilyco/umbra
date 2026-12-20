@@ -73,6 +73,10 @@ const gateKDL = `wrap seat rm {
             root-env "ROOTS"
             reason "outside"
         }
+        gate array-bound {
+            operands "positional"
+            max-items "3"
+        }
     }
 }
 `
@@ -91,6 +95,7 @@ wrap:
           root: [/srv/a, /srv/b]
           root_env: ROOTS
           reason: outside
+        - {name: array-bound, operands: positional, max_items: 3}
 `
 
 const gateTOML = `
@@ -102,7 +107,7 @@ default_allow = {reason = "only the gated verb is the boundary"}
 [[wrap.can]]
 verb = "run"
 resource = "sync"
-gate = [{name = "paths-within", operands = "positional", root = ["/srv/a", "/srv/b"], root_env = "ROOTS", reason = "outside"}]
+gate = [{name = "paths-within", operands = "positional", root = ["/srv/a", "/srv/b"], root_env = "ROOTS", reason = "outside"}, {name = "array-bound", operands = "positional", max_items = 3}]
 `
 
 const passKDL = `wrap example ssh {

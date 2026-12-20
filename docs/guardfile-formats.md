@@ -28,7 +28,7 @@ Keys are snake_case and map to the kebab-case node. An unknown key is an error, 
 
 ## The `kdl` escape
 
-Any node the schema has no key for goes through `kdl`, a string of KDL placed at that spot. It must parse on its own, so unbalanced braces cannot break out of the block that carries it. Reach for it for `action`, `fetch`, `graphql`, `sql`, `proxy`, `mcp`, and grant-body nodes such as `allow-metacharacters`.
+Any node the schema has no key for goes through `kdl`, a string of KDL placed at that spot. It must parse on its own, so unbalanced braces cannot break out of the block that carries it. Reach for it for `fetch`, `graphql`, `sql`, `proxy`, and grant-body nodes such as `allow-metacharacters`.
 
 ```yaml
 wrap:
@@ -49,4 +49,6 @@ wrap:
 - **Exec keys** - under `wrap`: `exec` (a binary, or `bin`, `argv_prefix`, `env`), `replace`, `inherit_exit_status`, `withhold`, `global_flag` (`flag`, `takes`), `passthrough` (argv, or `argv`, `env`), `default_allow` (`reason`). On a grant: `deny_flag`, `allow_flag`, `value_flag`, `resolve_flag`, `pin`, `argv`, `sealed`, `bin`, `embed`, `when`, `deny_when`, `gate`. `can run status` is `{verb: run, resource: status}`.
 - **when and deny_when** - a list of `selector`, `matches`.
 - **gate** - a list of `name` plus the gate's own nodes as keys (`root_env` is `root-env`), a list repeating one.
-- **Not covered** - `action`, `only pass`, `never pass`, `allow` and its wrap-level `when`, `allow-operand`, `allow-metacharacters`, `must-refuse`, `must-admit`, and the mcp dialect keep KDL. Use `kdl` for them.
+- **mcp keys** - under `wrap`: `mcp` (`transport`, then `url`, `auth`, or `command`, `argv`, `env`). A grant is `{verb: call, resource: <tool>}` with `name`, `destructive`, `allow`, `deny`, `post_call` (`field`, `matches`) and `widget` (`can`, `cannot`, `never` grants). A top-level `mcp_upstream` takes `name`, `url`, `transport`, `annotation_coverage`, `auth` and `can` (tool names).
+- **action** - under `wrap`, a list. Each has `name` (or `verb`, `resource`), `describe`, `input` (`name`, `positional` or `flag`, `required`, `array`, `help`, `default`, `matches` of `globs`, `message`), `call`, `poll` and `collect` (lists of `verb`, `resource`, `args`, then the step's own keys), `fail_when`, `reject_empty`, `read_back` (`expr`, `message`), `must_refuse` and `must_admit` (`label`, `input` as name to value, `stdout`, `stderr`, `exit`, `body`).
+- **Not covered** - `fetch`, `graphql`, `sql`, `proxy`, `only pass`, `never pass`, `allow` and its wrap-level `when`, `allow-operand`, `allow-metacharacters` on a grant, and a grant's `must-refuse` and `must-admit` keep KDL. Use `kdl` for them.

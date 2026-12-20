@@ -352,8 +352,17 @@ func lowerInherit(w *writer, v any, where string) error {
 }
 
 func lowerBaseURL(w *writer, v any, where string) error {
+	return lowerURL("base-url")(w, v, where)
+}
+
+// lowerURL writes a URL node, from a literal or a `{value: ...}` source chain.
+func lowerURL(node string) fieldFn {
+	return func(w *writer, v any, where string) error { return writeURL(w, node, v, where) }
+}
+
+func writeURL(w *writer, node string, v any, where string) error {
 	if s, ok := v.(string); ok {
-		return w.leaf("base-url", []any{s}, nil)
+		return w.leaf(node, []any{s}, nil)
 	}
 	m, err := asMap(v, where)
 	if err != nil {
@@ -366,7 +375,7 @@ func lowerBaseURL(w *writer, v any, where string) error {
 	if err := checkKeys(m, where, map[string]fieldFn{"value": skip}); err != nil {
 		return err
 	}
-	closeBlock, err := w.node("base-url", nil, nil, true)
+	closeBlock, err := w.node(node, nil, nil, true)
 	if err != nil {
 		return err
 	}
@@ -554,6 +563,8 @@ func init() {
 	}
 	addExecGrantFields()
 	addExecGuardFields()
+	addMCPFields()
+	addActionFields()
 }
 
 // lowerGrants lowers a list of grants under one modal. An `override` reads
