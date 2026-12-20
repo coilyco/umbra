@@ -553,6 +553,7 @@ func init() {
 		"kdl":          rawKDL,
 	}
 	addExecGrantFields()
+	addExecGuardFields()
 }
 
 // lowerGrants lowers a list of grants under one modal. An `override` reads

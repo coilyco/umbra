@@ -28,17 +28,17 @@ Keys are snake_case and map to the kebab-case node. An unknown key is an error, 
 
 ## The `kdl` escape
 
-Any node the schema has no key for goes through `kdl`, a string of KDL placed at that spot. It must parse on its own, so unbalanced braces cannot break out of the block that carries it. Reach for it for `action`, `fetch`, `graphql`, `sql`, `proxy`, `exec`, `mcp`, and grant-body nodes such as `deny-when`.
+Any node the schema has no key for goes through `kdl`, a string of KDL placed at that spot. It must parse on its own, so unbalanced braces cannot break out of the block that carries it. Reach for it for `action`, `fetch`, `graphql`, `sql`, `proxy`, `mcp`, and grant-body nodes such as `allow-metacharacters`.
 
 ```yaml
 wrap:
   command: [example, ops, aws]
-  kdl: exec aws
+  exec: aws
   can:
     - verb: run
       resource: s3
       qualifiers: [ls]
-      kdl: 'deny-when arg0 matches "*tfstate*"'
+      kdl: 'allow-metacharacters { reason "S3 keys may hold them"; }'
 ```
 
 ## Limits
@@ -46,5 +46,7 @@ wrap:
 - **Order** - grants and every other list keep author order in both formats. TOML writes a table's scalars before its sub-tables, so `command`, `inherit`, and `spec` lead the `wrap` table, which is also where `inherit` must sit.
 - **YAML** - merge keys (`<<`) and duplicate keys are rejected, because either would change what a rule means without showing it. Anchors and aliases are allowed.
 - **Values** - strings, integers, floats, and booleans. TOML dates and YAML timestamps have no KDL form and are rejected.
-- **Exec keys** - under `wrap`: `exec` (a binary, or `bin`, `argv_prefix`, `env`), `replace`, and `withhold`. On a grant: `deny_flag`, `allow_flag`, `value_flag`, `resolve_flag`, `pin`, `argv`, `sealed`, and `bin`. `can run status` is `{verb: run, resource: status}`.
-- **Not covered** - other `cli/execverb` nodes (`deny-when`, `gate`, `default-allow`, `action`, `passthrough`, `embed`) keep KDL. Use `kdl` for them.
+- **Exec keys** - under `wrap`: `exec` (a binary, or `bin`, `argv_prefix`, `env`), `replace`, `inherit_exit_status`, `withhold`, `global_flag` (`flag`, `takes`), `passthrough` (argv, or `argv`, `env`), `default_allow` (`reason`). On a grant: `deny_flag`, `allow_flag`, `value_flag`, `resolve_flag`, `pin`, `argv`, `sealed`, `bin`, `embed`, `when`, `deny_when`, `gate`. `can run status` is `{verb: run, resource: status}`.
+- **when and deny_when** - a list of `selector`, `matches`.
+- **gate** - a list of `name` plus the gate's own nodes as keys (`root_env` is `root-env`), a list repeating one.
+- **Not covered** - `action`, `only pass`, `never pass`, `allow` and its wrap-level `when`, `allow-operand`, `allow-metacharacters`, `must-refuse`, `must-admit`, and the mcp dialect keep KDL. Use `kdl` for them.
