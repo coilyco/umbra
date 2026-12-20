@@ -1,0 +1,82 @@
+# Proves an outsider can install umbra from the published channels and finish
+# guides/quickstart.md. Hosted runners only, no checkout of the code under test.
+name: install-check
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/install-check.yml
+      - scripts/install-check.sh
+      - guides/quickstart.md
+      - README.md
+
+permissions:
+  contents: read
+
+jobs:
+  brew:
+    name: brew on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/install-check.sh
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Homebrew on PATH
+        if: runner.os == 'Linux'
+        run: echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+      - name: README install and quickstart
+        run: scripts/install-check.sh brew
+  raw:
+    name: release binary in ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [golang:latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/install-check.sh
+      - name: Release binary and quickstart
+        run: scripts/install-check.sh raw
+  scoop:
+    name: scoop on windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: README install
+        shell: pwsh
+        run: |
+          iex "& {$(irm get.scoop.sh)} -RunAsAdmin"
+          $env:PATH = "$HOME\scoop\shims;$env:PATH"
+          scoop bucket add coilyco https://github.com/coilyco/scoop-bucket
+          scoop install coilyco/umbra
+          umbra --version
+  alert:
+    name: alert on a failed scheduled check
+    needs: [brew, raw, scoop]
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Alert Sentry
+        continue-on-error: true
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_CI_DSN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        uses: coilyco/.github/actions/alert-sentry@f21386d063a6b7acf8fff11b4b06ad22255e1bda

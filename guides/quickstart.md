@@ -10,7 +10,8 @@ will differ, while refusal text and exit codes are verbatim.
 * **Homebrew or Scoop**, to install umbra itself.
 * **A working Go toolchain.** umbra generates a consumer binary and builds it,
   so `lock`, `build`, `run` and `install` all shell out to Go. Nothing in umbra
-  demonstrates itself without a build.
+  demonstrates itself without a build. If `umbra lock` says `go.mod requires
+  go >= <version>`, install that Go, or unset `GOTOOLCHAIN=local` so Go fetches it.
 * **About ten minutes.**
 
 ## 1. Install umbra
@@ -67,6 +68,12 @@ wrap example git {
         alternative "status"
     }
 }
+```
+
+`init` is not a granted verb, so make a repository for it to read first:
+
+```sh
+git init -q repo && touch repo/a.txt
 ```
 
 Four verbs granted out of git's hundred and forty. One flag denied on one of
@@ -149,6 +156,7 @@ a refusal from a tool failure without reading English, and the message says whic
 kind of refusal it was.
 
 ```sh
+cd repo
 git status --short
 ```
 
@@ -193,12 +201,12 @@ upstream, and an agent spends no context on a verb it may not call.
 
 `fetch` is the one worth sitting with. It only reads, so a reader who has
 followed the grants so far expects it to work. It does not, because the
-guardfile never named it, and a guardfile grants rather than forbids. Nothing is
-denied here. Four verbs were granted and everything else is not there.
+guardfile never named it, and a guardfile grants rather than forbids.
 
 ## 6. Check your work
 
 ```sh
+cd ..
 umbra doctor --shim-dir ./shims
 ```
 
@@ -213,8 +221,7 @@ warn still directly reachable /opt/homebrew/bin/git runs without passing through
 
 Three of four is the healthy state, and the fourth is not a problem you can fix
 by trying harder. [replacement](replacement.md) gives it its own section. If any
-check reads `warn`, `doctor` names the cause and what to do about it, which is
-worth preferring over a troubleshooting table here.
+check reads `warn`, `doctor` names the cause and what to do about it.
 
 ## Clean up
 
@@ -226,15 +233,8 @@ Nothing else was written outside it.
 
 ## Where to go next
 
-The guides build on each other, so this is a reading order rather than a menu.
-
-* **[primitives](primitives.md)** - audit rows, the metacharacter gate, and the
-  exit-code taxonomy the codes above come from.
-* **[mcpverb](mcpverb.md)** - the same policy over MCP tools instead of a local
-  binary, against a server the guide starts itself.
-* **[mcpverb-cli](mcpverb-cli.md)** - that dialect the product way, with KDL and
-  a committed lock against the protocol's reference server. Needs `npx`.
-* **[replacement](replacement.md)** - what you built here, taken seriously: the
-  audit trail, the refusal ladder, and the enforcement floor umbra does not own.
-* **[mcpapps](mcpapps.md)** - the MCP Apps host bridge, and what a widget is
-  refused. Read this last.
+* **[primitives](primitives.md)** - audit rows, the metacharacter gate, the exit codes.
+* **[mcpverb](mcpverb.md)** - the same policy over MCP tools, against a server it starts.
+* **[mcpverb-cli](mcpverb-cli.md)** - that dialect with KDL and a committed lock. Needs `npx`.
+* **[replacement](replacement.md)** - what you built here: the audit trail and the enforcement floor.
+* **[mcpapps](mcpapps.md)** - the MCP Apps host bridge, and what a widget is refused. Read this last.
