@@ -105,13 +105,15 @@ type Grant struct {
 
 	// Pins fix a flag's value: umbra supplies it and refuses a caller who
 	// passes a different one. See docs/execverb.md.
-	Pins     []FlagPin
-	Gates    []GateSpec
-	Whens    []WhenClause
-	Describe string
+	Pins []FlagPin
+	// AllowOperands are whole argv tokens the metacharacter gate skips.
+	AllowOperands []string
+	Gates         []GateSpec
+	Whens         []WhenClause
+	Describe      string
 
 	// AllowMeta exempts this grant from the shell-metacharacter gate, and
-	// AllowMetaReason is its mandatory why. docs/execverb-git-guard.md.
+	// AllowMetaReason is its mandatory why. docs/execverb-replacement.md.
 	AllowMeta       bool
 	AllowMetaReason string
 
@@ -768,6 +770,8 @@ func (g *Grant) applyGrantChild(c *kdl.Node) error {
 		return g.parseAllowMeta(c)
 	case "argv", "embed", "sealed", "bin":
 		return g.applyGrantPin(c)
+	case "allow-operand":
+		return g.parseAllowOperand(c)
 	case "pin":
 		values := make([]string, 0, len(c.Arguments()))
 		for _, a := range c.Arguments() {

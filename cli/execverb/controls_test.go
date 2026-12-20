@@ -70,3 +70,53 @@ func TestSummarizeControlsNamesEveryFailure(t *testing.T) {
 		t.Errorf("failures = %v, want each reason stated", failed)
 	}
 }
+
+const findShadowGuardfile = `wrap ward fs find {
+    exec find
+    replace
+    can run "*" {
+        allow-operand "{}" ";" "+"
+        gate paths-within { operands "find"; root-env "TEST_FS_ROOTS" }
+    }
+}`
+
+func TestAllowOperandControlHoldsAndIgnoresTheCallersEnvironment(t *testing.T) {
+	// A root that excludes the tokens would refuse them if the gate answered.
+	t.Setenv("TEST_FS_ROOTS", t.TempDir())
+	for _, src := range []string{findExecGuardfile, findShadowGuardfile} {
+		cs := controlsFor(t, src)
+		if len(cs) != 1 || cs[0].Kind != "allow-operand" {
+			t.Fatalf("want one allow-operand control, got %+v", cs)
+		}
+		if !cs[0].Holds() {
+			t.Errorf("does not hold: %+v", cs[0])
+		}
+		if cs[0].Observed != "reached the upstream" || !strings.Contains(cs[0].Without, "shell metacharacter rejected") {
+			t.Errorf("observed %q, without %q", cs[0].Observed, cs[0].Without)
+		}
+	}
+}
+
+func TestAllowOperandControlFailsWhenTheGateAdmitsMoreThanTheTokens(t *testing.T) {
+	// A gate that lets a token with a pipe through is a widened exit.
+	policyWide := func(admitted, variant, without negcontrol.Outcome) negcontrol.Control {
+		return negcontrol.JudgeExit("allow-operand", "*", []string{"{}"}, admitted, variant, without, "shell metacharacter rejected", 2)
+	}
+	spawned := negcontrol.Outcome{Spawned: true}
+	refused := negcontrol.Outcome{Code: 2, Text: "policy: shell metacharacter rejected: arg x"}
+	for name, c := range map[string]negcontrol.Control{
+		"a token with extra bytes spawns":   policyWide(spawned, spawned, refused),
+		"the named tokens are refused":      policyWide(refused, refused, refused),
+		"removing the exit changes nothing": policyWide(spawned, refused, spawned),
+	} {
+		if c.Holds() {
+			t.Errorf("%s: want the control to fail, got %+v", name, c)
+		}
+		if c.Note == "" {
+			t.Errorf("%s: a failure must say why", name)
+		}
+	}
+	if !policyWide(spawned, refused, refused).Holds() {
+		t.Error("the shipped shape must hold")
+	}
+}

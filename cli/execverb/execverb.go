@@ -196,6 +196,7 @@ func wildcardLeaf(name string, gf *Guardfile, g Grant, wrap func(verb.Spec) cli.
 	if err != nil {
 		return nil, err
 	}
+	argsFunc, onComplete := operandHooks(g)
 	return &cli.Command{
 		Name:            name,
 		Usage:           leafUsage(gf, g),
@@ -204,10 +205,9 @@ func wildcardLeaf(name string, gf *Guardfile, g Grant, wrap func(verb.Spec) cli.
 			Name:               strings.Join(gf.Group, "."),
 			SkipPolicy:         g.AllowMeta,
 			StampPolicySkipped: g.AllowMeta,
-			ArgsFunc: func(c *cli.Command) (map[string]string, []string) {
-				return nil, c.Args().Slice()
-			},
-			Action: actionFor(gf, g, gates, run, host, providers),
+			ArgsFunc:           argsFunc,
+			OnComplete:         onComplete,
+			Action:             actionFor(gf, g, gates, run, host, providers),
 		}),
 	}, nil
 }
@@ -276,6 +276,7 @@ func mountGrant(root *cli.Command, gf *Guardfile, g Grant, wrap func(verb.Spec) 
 	if err != nil {
 		return err
 	}
+	argsFunc, onComplete := operandHooks(g)
 	parent.Commands = append(parent.Commands, &cli.Command{
 		Name:            leafName,
 		Usage:           leafUsage(gf, g),
@@ -284,10 +285,9 @@ func mountGrant(root *cli.Command, gf *Guardfile, g Grant, wrap func(verb.Spec) 
 			Name:               verbName,
 			SkipPolicy:         g.AllowMeta,
 			StampPolicySkipped: g.AllowMeta,
-			ArgsFunc: func(c *cli.Command) (map[string]string, []string) {
-				return nil, c.Args().Slice()
-			},
-			Action: actionFor(gf, g, gates, run, host, providers),
+			ArgsFunc:           argsFunc,
+			OnComplete:         onComplete,
+			Action:             actionFor(gf, g, gates, run, host, providers),
 		}),
 	})
 	return nil

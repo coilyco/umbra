@@ -393,7 +393,7 @@ func TestRender_GeneratedMainHonoursTheTaxonomy(t *testing.T) {
 	}
 	src := string(main)
 	for _, want := range []string{
-		"os.Exit(exitcode.Status(err))",
+		"os.Exit(exitcode.Of(err))",
 		"os.Exit(exitcode.UserError)",
 		"CommandNotFound: unknownVerb",
 		"umbra/pkg/exitcode",
@@ -471,8 +471,8 @@ func TestRenderParamsRefusesAnUnplannedReplacementMember(t *testing.T) {
 	}
 }
 
-// A generated binary exports refusal spans when the environment names a collector
-// and drains the exporter on every exit path after the audit writer (umbra#6817).
+// A generated binary exports refusal spans when the environment names a
+// collector, and drains the exporter on every exit path (umbra#6817).
 func TestRenderWiresTelemetryFromEnvAndFlushesOnExit(t *testing.T) {
 	gf, err := guardfile.Parse([]byte(fixture))
 	if err != nil {

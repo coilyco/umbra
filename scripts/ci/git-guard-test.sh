@@ -2,7 +2,7 @@
 # Builds the git-guard guardfile into a real replacement binary and runs every
 # refusal against it. Needs Go and git on PATH. UMBRA names a prebuilt driver,
 # else one is built from this checkout.
-# See docs/execverb-git-guard.md.
+# See docs/execverb-replacement.md.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)

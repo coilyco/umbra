@@ -70,6 +70,16 @@ Both of these are limits of the closed default rather than of replacements:
 [`default-allow`](execverb-default-allow.md) forwards a pre-verb flag and every
 unnamed verb, so a replacement can name only its boundary.
 
-- **Pre-verb global flags are not mounted.** `git -C /elsewhere status` is refused, because the flag arrives before any grant claims it. A `can run "*"` funnel sees them, which is how [a guarded git](execverb-git-guard.md) works. Tracked at `teable:coilyco-flight-deck/umbra#7324`.
+- **Pre-verb global flags are not mounted.** `git -C /elsewhere status` is refused, because the flag arrives before any grant claims it. A `can run "*"` funnel sees them, which is how [a guarded git](#a-guarded-git) works. Tracked at `teable:coilyco-flight-deck/umbra#7324`.
 - **A child's failure exits 3 and prints a line**, unless the wrap declares `inherit-exit-status`, which passes the tool's own status through silently.
 - **One tool per binary.** The busybox shape, one binary dispatching on `argv[0]` behind a symlink farm, is not what this builds.
+
+## A guarded git
+
+A `can run "*"` funnel is the whole binary, so `git -C /elsewhere status` passes and a gate sees every flag. Three primitives make it a guard:
+
+- **`gate git-guard`** refuses on the full argv, the `GIT_CONFIG_*` environment, and for a hook-running verb the effective `core.hooksPath`, which it asks git for. Its one option is `footer`.
+- **`allow-metacharacters { reason "..." }`** on a grant lifts the shell-metacharacter screen, so `commit -m 'by <a@b.c>'` runs. The reason is mandatory and the audit row stamps `policy_skipped`.
+- **`inherit-exit-status`** on the wrap exits with the tool's own status, silently. The audit row still reads `upstream_failed`.
+
+A refusal prints `git: <reason> is denied (<footer>)` and exits 2. It covers `--no-verify` (and `--no-v`) on commit, push, merge, rebase, am, cherry-pick, revert and pull, `commit -n`, `push` with `--force*`, `-f`, `--mirror` or a `+refspec`, `git config` writes of `core.hooksPath` or a mirror remote, `-c` and `--config-env` carrying hooksPath, an alias or a mirror, and an effective hooksPath outside the work tree. A value is never read as a flag. `scripts/ci/git-guard-test.sh` runs each case against a built binary, since `umbra controls` skips gates (COI-5433).

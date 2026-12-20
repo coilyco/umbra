@@ -1,5 +1,5 @@
 // The git-guard gate: refuse the git spellings that skip a hook or rewrite a
-// remote. See docs/execverb-git-guard.md.
+// remote. See docs/execverb-replacement.md.
 
 package execverb
 
@@ -305,7 +305,7 @@ func gitBundleHit(sub, arg string) (found string, takesNext bool) {
 }
 
 // hooksPathEscape is the effective core.hooksPath when it leaves the work tree,
-// else "". It asks git itself, so every config source counts. docs/execverb-git-guard.md.
+// else "". It asks git itself, so every config source counts (execverb-replacement.md).
 func hooksPathEscape(options []string) string {
 	bin, env, err := Occluded("git")
 	if err != nil {
