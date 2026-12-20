@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -177,5 +178,143 @@ func TestChildPathIsEmptyWhenNothingWouldChange(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if got := childPath(); got != "" {
 		t.Errorf("child PATH override = %q, want none when the wrapper's directory is not on PATH", got)
+	}
+}
+
+func TestResolveRealIgnoresAWrapperAheadOfTheWrappersOwnDirectory(t *testing.T) {
+	requireUnix(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+	ahead, realDir := t.TempDir(), t.TempDir()
+	realTool(t, ahead)
+	want := realTool(t, realDir)
+	// A wrapper ahead of the replacement execs the replacement. Picking it as the real
+	// tool is a loop that forks at each level.
+	t.Setenv("PATH", strings.Join([]string{ahead, filepath.Dir(self), realDir}, string(os.PathListSeparator)))
+
+	got, err := ResolveReal(fakeTool)
+	if err != nil {
+		t.Fatalf("ResolveReal: %v", err)
+	}
+	if !sameFileByPath(t, got, want) {
+		t.Errorf("resolved %q, want %q from after the wrapper's own directory", got, want)
+	}
+}
+
+func TestOccludeCountsOneToolAtATimeAndRefusesPastTheLimit(t *testing.T) {
+	requireUnix(t)
+	realDir := t.TempDir()
+	want := realTool(t, realDir)
+	t.Setenv("PATH", realDir)
+	key := replaceDepthKey(fakeTool)
+	for _, c := range []struct {
+		have, wantEnv string
+		refused       bool
+	}{{"", key + "=1", false}, {"3", key + "=4", false}, {"4", "", true}, {"x", "", true}} {
+		t.Setenv(key, c.have)
+		got, env, err := occlude(fakeTool, nil)
+		if c.refused {
+			if err == nil || exitcode.Of(err) != exitcode.Internal {
+				t.Errorf("depth %q: want an Internal refusal, got %q, %v", c.have, got, err)
+			}
+			continue
+		}
+		if err != nil || !sameFileByPath(t, got, want) || !slices.Contains(env, c.wantEnv) {
+			t.Errorf("depth %q: got %q %v %v, want %q and %q", c.have, got, env, err, want, c.wantEnv)
+		}
+	}
+}
+
+// A find run by a git hook, and an rm run by that find, are three different tools, so
+// one tool's count at its limit must not refuse another.
+func TestOccludeDoesNotCountOneToolAgainstAnother(t *testing.T) {
+	requireUnix(t)
+	realDir := t.TempDir()
+	realTool(t, realDir)
+	t.Setenv("PATH", realDir)
+	t.Setenv(ReplaceDepthEnv+"OTHERTOOL", "4")
+	if _, env, err := occlude(fakeTool, nil); err != nil || !slices.Contains(env, replaceDepthKey(fakeTool)+"=1") {
+		t.Fatalf("another tool at its limit refused this one: %v %v", env, err)
+	}
+	if replaceDepthKey("/opt/x/git-lfs") != ReplaceDepthEnv+"GIT_LFS" {
+		t.Errorf("key = %q", replaceDepthKey("/opt/x/git-lfs"))
+	}
+}
+
+func TestResolveRealWalksTheWholePathWhenItsOwnDirectoryIsOffPath(t *testing.T) {
+	requireUnix(t)
+	// Run by absolute path, the replacement's directory is off PATH, so there is no entry
+	// to start after. A loop back by absolute path is left to the depth guard.
+	first, second := t.TempDir(), t.TempDir()
+	want := realTool(t, first)
+	realTool(t, second)
+	t.Setenv("PATH", first+string(os.PathListSeparator)+second)
+
+	got, err := ResolveReal(fakeTool)
+	if err != nil {
+		t.Fatalf("ResolveReal: %v", err)
+	}
+	if !sameFileByPath(t, got, want) {
+		t.Errorf("resolved %q, want the first PATH entry's %q", got, want)
+	}
+}
+
+// Legitimate nesting passes: git runs a hook that runs find, and find -exec runs rm. Each
+// replacement hands its child the env it built, so the next one starts from that.
+func TestOccludeLetsFindUnderAGitHookAndRmUnderThatFindThrough(t *testing.T) {
+	requireUnix(t)
+	realDir := t.TempDir()
+	for _, tool := range []string{"git", "find", "rm"} {
+		if err := os.WriteFile(filepath.Join(realDir, tool), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+			t.Fatalf("write %s: %v", tool, err)
+		}
+	}
+	t.Setenv("PATH", realDir)
+	for _, tool := range []string{"git", "find", "rm"} {
+		_, env, err := occlude(tool, nil)
+		if err != nil {
+			t.Fatalf("%s in the chain was refused: %v", tool, err)
+		}
+		for _, entry := range env {
+			if key, value, ok := strings.Cut(entry, "="); ok && strings.HasPrefix(key, ReplaceDepthEnv) {
+				t.Setenv(key, value)
+			}
+		}
+	}
+	for _, tool := range []string{"GIT", "FIND", "RM"} {
+		if got := os.Getenv(ReplaceDepthEnv + tool); got != "1" {
+			t.Errorf("%s counter = %q, want 1: each tool counts only itself", tool, got)
+		}
+	}
+}
+
+// All guards share one resolver, so each tool gets the loop case: a same-named wrapper
+// ahead of the replacement is passed over, and its own counter refuses at the limit.
+func TestEveryGuardedToolSkipsAWrapperAheadAndStopsAtItsDepthLimit(t *testing.T) {
+	requireUnix(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+	for _, tool := range []string{"git", "rm", "mv", "find", "chmod"} {
+		t.Run(tool, func(t *testing.T) {
+			ahead, realDir := t.TempDir(), t.TempDir()
+			for _, dir := range []string{ahead, realDir} {
+				if err := os.WriteFile(filepath.Join(dir, tool), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+					t.Fatalf("write %s: %v", tool, err)
+				}
+			}
+			t.Setenv("PATH", strings.Join([]string{ahead, filepath.Dir(self), realDir}, string(os.PathListSeparator)))
+			got, err := ResolveReal(tool)
+			if err != nil || !sameFileByPath(t, got, filepath.Join(realDir, tool)) {
+				t.Fatalf("%s resolved %q, %v, want the tool after the replacement's directory", tool, got, err)
+			}
+			t.Setenv(replaceDepthKey(tool), "4")
+			if _, _, err := occlude(tool, nil); err == nil || exitcode.Of(err) != exitcode.Internal {
+				t.Errorf("%s at the depth limit: want an Internal refusal, got %v", tool, err)
+			}
+		})
 	}
 }
