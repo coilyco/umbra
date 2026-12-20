@@ -38,6 +38,7 @@ type pathsWithin struct {
 	fixed     []string
 	reason    string
 	execAllow []string // the commands a find -exec may run; nil leaves -exec unchecked
+	protect   []string // slash-separated subpaths refused even inside the roots
 }
 
 // buildPathsWithin reads the gate's options. Every misconfiguration fails the
@@ -59,6 +60,11 @@ func buildPathsWithin(gs GateSpec) (gateFunc, error) {
 	}
 	if len(g.execAllow) > 0 && g.operands != operandsFind {
 		return nil, fmt.Errorf("%s: exec-allow belongs to operands %q", gatePathsWithin, operandsFind)
+	}
+	for _, p := range g.protect {
+		if p == "" || strings.HasPrefix(p, "/") || slices.Contains(strings.Split(p, "/"), "..") {
+			return nil, fmt.Errorf("%s: protect %q must be a relative subpath without ..", gatePathsWithin, p)
+		}
 	}
 	if len(g.rootEnv)+len(g.parentEnv) == 0 {
 		return nil, fmt.Errorf("%s needs `root-env` or `root-parent-env`: with neither, nothing could switch the gate on", gatePathsWithin)
@@ -87,6 +93,8 @@ func pathsWithinOptions(options map[string][]string) (pathsWithin, error) {
 			g.fixed = values
 		case "exec-allow":
 			g.execAllow = values
+		case "protect":
+			g.protect = values
 		default:
 			return g, fmt.Errorf("%s: unknown node %q", gatePathsWithin, key)
 		}
@@ -113,8 +121,7 @@ func (g pathsWithin) check(argv []string) error {
 		if followed[operand] {
 			resolved = realpathLoose(operand)
 		}
-		if len(roots) == 0 || !withinAny(resolved, roots) {
-			msg := fmt.Sprintf("%q is outside the directories this call may touch", operand)
+		if msg := g.operandRefusal(operand, resolved, roots); msg != "" {
 			if g.reason != "" {
 				msg += ": " + g.reason
 			}
@@ -122,6 +129,35 @@ func (g pathsWithin) check(argv []string) error {
 		}
 	}
 	return nil
+}
+
+// operandRefusal names why one resolved operand may not be touched, or is "".
+func (g pathsWithin) operandRefusal(operand, resolved string, roots []string) string {
+	if len(roots) == 0 || !withinAny(resolved, roots) {
+		return fmt.Sprintf("%q is outside the directories this call may touch", operand)
+	}
+	if hit := protectedHit(resolved, g.protect); hit != "" {
+		return fmt.Sprintf("%q is inside %s, which this call may not touch", operand, hit)
+	}
+	return ""
+}
+
+// protectedHit returns the protected subpath the path runs through, or is the
+// parent directory of, so `.git` is refused when `.git/hooks` is protected.
+func protectedHit(path string, protect []string) string {
+	segs := strings.Split(filepath.ToSlash(path), "/")
+	for _, p := range protect {
+		want := strings.Split(p, "/")
+		if len(want) > 1 && segs[len(segs)-1] == want[0] {
+			return p
+		}
+		for i := 0; i+len(want) <= len(segs); i++ {
+			if slices.Equal(segs[i:i+len(want)], want) {
+				return p
+			}
+		}
+	}
+	return ""
 }
 
 // findRefusal names why a find cannot be checked, or is "" when it can.

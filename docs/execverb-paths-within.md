@@ -25,6 +25,7 @@ wrap rm {
 * **`root-parent-env`** - a variable holding one directory, whose parent is allowed. A shadow holds `projects/`, `home/` and `seat/` side by side, and the variable names only `projects/`. Repeatable.
 * **`root`** - a fixed directory, counted only when it exists. `{uid}` expands to the numeric uid. Repeatable.
 * **`exec-allow`** - for `find` only. The commands a `-exec`, `-execdir`, `-ok` or `-okdir` may run, each a bare word, so `rm`, `/usr/bin/rm`, `cp` and a nested `find` are refused. The replaced tool's child runs with the shim directory stripped from PATH, which is why `-exec rm` would otherwise reach the real `rm`. Leave it out and `-exec` is unchecked. Repeatable.
+* **`protect`** - a relative slash-separated subpath, such as `.git/hooks`, refused even inside the roots. The call is also refused when an operand ends in its first segment (`.git`), since removing that removes the subpath. Repeatable. It reads argv, so `chmod`, redirection and an interpreter still reach it.
 * **`reason`** - appended to the refusal, so the recovery rides with the message.
 
 At least one of `root-env` and `root-parent-env` is required, and anything unknown fails the build. A gate that no variable could switch on would never fire.
