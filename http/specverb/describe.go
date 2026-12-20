@@ -95,6 +95,8 @@ type ActionInfo struct {
 	Timeout  string `json:"timeout"`             // wall-clock bound
 	Until    string `json:"until"`               // loop-ending JMESPath
 	FailWhen string `json:"fail_when,omitempty"` // non-zero-exit JMESPath
+	// ReadBack lists the assertions that must hold over the final response.
+	ReadBack []string `json:"read_back,omitempty"`
 
 	// Defaults is the pre-flight input bindings: each absent input resolved from
 	// the polled leaf before the loop starts. Empty when the action declares none.
@@ -269,7 +271,7 @@ func fetchInfosOf(fetches []fetchDescriptor) []FetchInfo {
 func actionInfosOf(actions []actionDescriptor) []ActionInfo {
 	var out []ActionInfo
 	for _, a := range actions {
-		info := ActionInfo{Name: a.VerbName, Leaf: a.Name, Describe: a.Describe, FailWhen: a.FailWhen, MountVerb: a.MountVerb, MountResource: a.MountResource}
+		info := ActionInfo{Name: a.VerbName, Leaf: a.Name, Describe: a.Describe, FailWhen: a.FailWhen, ReadBack: readBackExprs(a.ReadBacks), MountVerb: a.MountVerb, MountResource: a.MountResource}
 		switch {
 		case a.isCall():
 			info = addCallInfo(info, a)
@@ -568,6 +570,9 @@ func writeActions(b *strings.Builder, prefix string, actions []ActionInfo) {
 				}
 			}
 		}
+		for _, expr := range a.ReadBack {
+			fmt.Fprintf(b, "\nExits non-zero unless:\n\n    %s\n", expr)
+		}
 		if a.FailWhen != "" {
 			fmt.Fprintf(b, "\nExits non-zero when:\n\n    %s\n", a.FailWhen)
 		}
@@ -798,4 +803,13 @@ func paramHelpLines(params []ParamInfo) []string {
 		lines[i] = line
 	}
 	return lines
+}
+
+// readBackExprs is each read-back's expression, in order.
+func readBackExprs(rbs []guardfile.ReadBack) []string {
+	var out []string
+	for _, rb := range rbs {
+		out = append(out, rb.Expr)
+	}
+	return out
 }

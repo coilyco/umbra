@@ -5,12 +5,11 @@
 package execverb
 
 import (
-	"encoding/json"
 	"fmt"
 
 	"github.com/coilyco/umbra/http/guardfile"
 	"github.com/coilyco/umbra/http/respfmt"
-	"github.com/coilyco/umbra/pkg/exitcode"
+	"github.com/coilyco/umbra/pkg/stepflow"
 )
 
 // validateReadBacks fails the build on an assertion that could not mean one.
@@ -30,33 +29,7 @@ func validateReadBacks(a guardfile.Action) error {
 	return nil
 }
 
-// applyReadBack refuses the first assertion not holding over the final response,
-// before fail-when. Absent or empty reads are falsy. A refusal prints no response.
+// applyReadBack refuses the first assertion not holding over the final response.
 func applyReadBack(ea execAction, lastRaw []byte, vars map[string]any) error {
-	if len(ea.ReadBacks) == 0 {
-		return nil
-	}
-	var data any
-	if len(lastRaw) > 0 {
-		if err := json.Unmarshal(lastRaw, &data); err != nil {
-			return exitcode.New(exitcode.Internal, "internal", err, "the step response was not valid JSON")
-		}
-	}
-	for _, rb := range ea.ReadBacks {
-		held, err := respfmt.EvalBool(data, rb.Expr, vars)
-		if err != nil {
-			return exitcode.New(exitcode.UserError, "user_error", err, "check the `read-back` JMESPath against the step response shape")
-		}
-		if held {
-			continue
-		}
-		why := rb.Message
-		if why == "" {
-			why = rb.Expr
-		}
-		return exitcode.New(exitcode.Generic, "readback_failed",
-			fmt.Errorf("action %q: the read-back did not hold: %s", ea.Name, why),
-			"the write reported success but the independent read does not show it; treat the write as not landed")
-	}
-	return nil
+	return stepflow.CheckReadBacks(ea.Name, ea.ReadBacks, lastRaw, vars)
 }

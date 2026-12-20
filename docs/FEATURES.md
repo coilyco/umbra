@@ -8,7 +8,7 @@ Inventory of umbra today, grouped by **guarded surface** over a shared `pkg/`. S
 - **execverb default-allow** - A wrap declaring `default-allow` forwards an unnamed verb to the wrapped binary, and the guardfile names only what it refuses or constrains. It requires a `reason`, and the shapes where it would have two answers fail closed at parse. See [default-allow](execverb-default-allow.md).
 - **execverb replacements** - A `replace` wrap builds a binary installed under the wrapped tool's own name, so its grants are the whole tool a caller sees. See [occluded replacement binaries](execverb-replacement.md).
 - **execverb git guard** - A `git-guard` gate, `allow-metacharacters` and `inherit-exit-status` let a replacement `git` refuse hook-skipping spellings. See [a guarded git](execverb-replacement.md#a-guarded-git).
-- **execverb gates and read-back** - `paths-within` keeps path operands inside run-time directories, `array-bound` caps operands or flag repeats, and an action's `read-back` asserts on its final read. See [gates](execverb-paths-within.md) and [read-back](execverb.md#read-back).
+- **execverb gates and read-back** - `paths-within` keeps path operands inside run-time directories, `array-bound` caps operands or flag repeats, and an action's `read-back` asserts on its final read, over exec and http. See [gates](execverb-paths-within.md) and [read-back](execverb.md#read-back).
 - **negative controls** - `umbra controls` invokes every `never`, `cannot` and `withhold` rule, then again without it, and fails if one does not hold. See [negative controls](negative-controls.md).
 - **verb** - Middleware wrapping every `*cli.Command.Action` in the validate -> execute -> audit pipeline, with audited argv and env injection.
 

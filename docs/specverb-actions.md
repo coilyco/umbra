@@ -53,6 +53,10 @@ Globs are `filepath.Match`, matched by the same helper the wrap-level `restrict`
 
 Like `required`, this is enforced while the inputs bind, **before** the request is assembled. That is the whole point: a constraint checked after the response is a report, and the run ends with the hazard absent rather than described.
 
+## `read-back`: asserting the write landed
+
+`read-back "<jmespath>" message="<why>"` states what the final response must show, so a write that answered success and did not land is a refusal (`readback_failed`). `fail-when` names the bad state, so a missing read passes it. It runs after the response prints and before `fail-when`, with `$name` bindings. A call sequence needs two `call` steps, a `poll` or `collect` ends on a read and needs none. Shared with [execverb](execverb.md#read-back). An mcp grant is one call and refuses it.
+
 ## An omitted optional input drops its argument
 
 An `input` without `required` can be left out. The argument bound to

@@ -1827,6 +1827,8 @@ type ActionInfo struct {
 	Timeout  string `json:"timeout"`             // wall-clock bound
 	Until    string `json:"until"`               // loop-ending JMESPath
 	FailWhen string `json:"fail_when,omitempty"` // non-zero-exit JMESPath
+	// ReadBack lists the assertions that must hold over the final response.
+	ReadBack []string `json:"read_back,omitempty"`
 
 	// Defaults is the pre-flight input bindings: each absent input resolved from
 	// the polled leaf before the loop starts. Empty when the action declares none.
@@ -3521,6 +3523,11 @@ var ErrUnsetOptional = errors.New("optional input was not supplied")
 
 
 FUNCTIONS
+
+func CheckReadBacks(action string, rbs []guardfile.ReadBack, lastRaw []byte, vars map[string]any) error
+    CheckReadBacks refuses the first assertion not holding over the final
+    response, before fail-when. Absent or empty reads are falsy. A refusal
+    prints no response.
 
 func CoerceScalar(s string) any
     CoerceScalar lowers numeric inputs to the JSON number shape used by
