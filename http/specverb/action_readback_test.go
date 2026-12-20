@@ -174,13 +174,3 @@ func TestReadBackAppliesToACollectAction(t *testing.T) {
 		}
 	}
 }
-
-// Action cases judge canned exec output, so over http they are refused rather
-// than ignored. The http form is tracked separately.
-func TestActionCasesAreRefusedOverHTTP(t *testing.T) {
-	gf := sealReadBack(t, sealed+"\n\t\t\tmust-refuse \"stale\" { stdout \"x\" }")
-	_, err := Build(Config{Guardfile: gf, Spec: actionSpec(t)})
-	if err == nil || !strings.Contains(err.Error(), "exec-dialect only") {
-		t.Fatalf("error = %v, want cases refused and named", err)
-	}
-}

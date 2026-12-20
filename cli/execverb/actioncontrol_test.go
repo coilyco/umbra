@@ -128,6 +128,7 @@ func TestActionCasesFailClosedAtParseAndBuild(t *testing.T) {
 		"no label":         {landed, `must-refuse { input "value" "v" }`, "takes one label"},
 		"bad exit":         {landed, `must-refuse "x" { exit "abc" }`, "takes a number"},
 		"stdout twice":     {landed, `must-refuse "x" { stdout "a"; stdout "b" }`, "appears twice"},
+		"http answer":      {landed, `must-refuse "x" { input "value" "v"; body "{}" }`, "an http answer"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

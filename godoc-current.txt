@@ -550,7 +550,8 @@ type Action struct {
 	// order. See docs/execverb.md and docs/specverb-actions.md.
 	ReadBacks []ReadBack
 
-	// Cases prove the assertions above with canned output. Exec dialect only.
+	// Cases prove the assertions above with canned output, `stdout`, `stderr` and
+	// `exit` for exec and `body` for http.
 	Cases []ActionCase
 
 	// MountVerb/MountResource: the two-arg `action <verb> <resource>` mount form
@@ -575,6 +576,7 @@ type ActionCase struct {
 	Stdout string
 	Stderr string
 	Exit   int
+	Body   string // the http dialect's final response, as JSON
 }
     ActionCase is one `must-refuse` or `must-admit` child of an action.
 
@@ -3386,6 +3388,10 @@ dialects produce and the umbra driver reports. See docs/negative-controls.md.
 
 FUNCTIONS
 
+func RefusedByAssertion(err error) bool
+    RefusedByAssertion tells an assertion's own refusal from an expression that
+    failed to evaluate, which is a broken guardfile and not a held rule.
+
 func Run(ctx context.Context, root *cli.Command, argv []string) error
     Run runs argv on root in-process with urfave's exit globals swapped out.
     Not safe to call concurrently. See docs/negative-controls.md.
@@ -3396,6 +3402,10 @@ func Summarize(cs []Control) (held int, failed []string)
 
 
 TYPES
+
+type ActionRun func(skip string) (which string, err error)
+    ActionRun runs an action's assertions over one canned answer with the named
+    assertion removed ("" removes none), and names the assertion that refused.
 
 type Control struct {
 	Kind        string // "never", "withhold", "spec never", "gate refuse" or "gate admit"
@@ -3418,6 +3428,10 @@ func Judge(kind, rule string, argv []string, got, without Outcome, want string, 
     own refusal text: exit 2 alone would pass on a refusal that came from
     elsewhere.
 
+func JudgeAction(argv []string, rule string, admit bool, run ActionRun) Control
+    JudgeAction judges one `must-refuse` or `must-admit` case. A refusal holds
+    only if removing the one refusing assertion lets the answer through.
+
 func JudgeExit(kind, rule string, argv []string, admitted, variant, without Outcome, want string, denied int) Control
     JudgeExit builds a Control for a rule that opens an exit. It holds when
     argv passes, an extra-byte variant is refused by want, and removing the exit
@@ -3433,6 +3447,9 @@ type Outcome struct {
 	Text    string
 }
     Outcome is what one invocation did, observed rather than read off the tree.
+
+func OutcomeOf(err error) Outcome
+    OutcomeOf reads an assertion's error as the outcome a live call would show.
 
 func (o Outcome) String() string
 

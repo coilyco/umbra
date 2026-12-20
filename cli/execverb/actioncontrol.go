@@ -9,7 +9,6 @@ import (
 	"fmt"
 
 	"github.com/coilyco/umbra/http/guardfile"
-	"github.com/coilyco/umbra/pkg/exitcode"
 	"github.com/coilyco/umbra/pkg/negcontrol"
 	"github.com/coilyco/umbra/pkg/stepflow"
 )
@@ -24,6 +23,9 @@ func validateActionCases(a guardfile.Action, inputNames map[string]bool) error {
 		return fmt.Errorf("execverb: action %q: a `must-refuse` or `must-admit` needs a `reject-empty`, `read-back` or `fail-when` to prove (fail-closed)", a.Name)
 	}
 	for _, ac := range a.Cases {
+		if ac.Body != "" {
+			return fmt.Errorf("execverb: action %q: case %q sets `body`, which is an http answer, and an exec case sets `stdout`, `stderr` or `exit` (fail-closed)", a.Name, ac.Label)
+		}
 		for _, in := range ac.Inputs {
 			if !inputNames[in.Name] {
 				return fmt.Errorf("execverb: action %q: case %q binds input %q, which the action does not declare (fail-closed)", a.Name, ac.Label, in.Name)
@@ -50,38 +52,9 @@ func actionControls(gf *Guardfile) ([]negcontrol.Control, error) {
 
 func actionControl(gf *Guardfile, ea execAction, ac guardfile.ActionCase) negcontrol.Control {
 	argv := append(append([]string{}, gf.Group...), "action", ea.Name)
-	which, err := actionVerdict(ea, ac)
-	got := outcomeOf(err)
-	if ac.Admit {
-		return negcontrol.Control{Kind: "action admit", Rule: ea.Name + ": " + ac.Label, Argv: argv,
-			Admits: true, Admitted: err == nil, Observed: got.String()}
-	}
-	_, without := actionVerdict(ea.without(which), ac)
-	c := negcontrol.Control{Kind: "action refuse", Rule: ea.Name + ": " + ac.Label, Argv: argv,
-		Refused: refusedByAssertion(err), LoadBearing: without == nil,
-		Observed: got.String(), Without: outcomeOf(without).String()}
-	if !c.Refused {
-		c.Note = "no assertion refused the canned answer"
-	}
-	return c
-}
-
-// refusedByAssertion tells an assertion's own refusal from an expression that
-// failed to evaluate, which is a broken guardfile and not a held rule.
-func refusedByAssertion(err error) bool {
-	coded := exitcode.From(err)
-	return err != nil && coded != nil && coded.Code() == exitcode.Generic
-}
-
-func outcomeOf(err error) negcontrol.Outcome {
-	if err == nil {
-		return negcontrol.Outcome{}
-	}
-	o := negcontrol.Outcome{Code: exitcode.Generic, Text: err.Error()}
-	if coded := exitcode.From(err); coded != nil {
-		o.Code = coded.Code()
-	}
-	return o
+	return negcontrol.JudgeAction(argv, ea.Name+": "+ac.Label, ac.Admit, func(skip string) (string, error) {
+		return actionVerdict(ea.without(skip), ac)
+	})
 }
 
 // actionVerdict runs the assertions in the order a live action does and names the

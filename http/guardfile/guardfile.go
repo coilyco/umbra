@@ -204,7 +204,8 @@ type Action struct {
 	// order. See docs/execverb.md and docs/specverb-actions.md.
 	ReadBacks []ReadBack
 
-	// Cases prove the assertions above with canned output. Exec dialect only.
+	// Cases prove the assertions above with canned output, `stdout`, `stderr` and
+	// `exit` for exec and `body` for http.
 	Cases []ActionCase
 
 	// MountVerb/MountResource: the two-arg `action <verb> <resource>` mount form

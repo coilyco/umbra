@@ -53,6 +53,9 @@ type actionDescriptor struct {
 	// ReadBacks must hold over the final response, checked before FailWhen.
 	ReadBacks []guardfile.ReadBack
 
+	// Cases are the canned answers `umbra controls` runs the assertions over.
+	Cases []guardfile.ActionCase
+
 	// Calls is the resolved multi-call sequence; non-empty marks a call action,
 	// mutually exclusive with the poll fields above.
 	Calls []stepflow.Step
@@ -122,9 +125,8 @@ func resolveAction(spec *spec, gf *guardfile.Guardfile, granted map[grantKey]gua
 		return actionDescriptor{}, fmt.Errorf(
 			"specverb: action %q: `reject-empty` is an exec-dialect control and this guardfile is served over http", a.Name)
 	}
-	if len(a.Cases) > 0 {
-		return actionDescriptor{}, fmt.Errorf(
-			"specverb: action %q: `must-refuse` and `must-admit` cases are exec-dialect only for now (fail-closed)", a.Name)
+	if err := validateActionCases(a); err != nil {
+		return actionDescriptor{}, err
 	}
 	if err := validateReadBacks(a); err != nil {
 		return actionDescriptor{}, err
@@ -141,6 +143,7 @@ func resolveAction(spec *spec, gf *guardfile.Guardfile, granted map[grantKey]gua
 		ad, err = resolvePollAction(spec, gf, granted, a)
 	}
 	ad.ReadBacks = a.ReadBacks
+	ad.Cases = a.Cases
 	return ad, err
 }
 
@@ -838,12 +841,12 @@ func (rt *runtime) applyAssertions(ad actionDescriptor, finalRaw []byte, jmesVar
 	if err := stepflow.CheckReadBacks(ad.Name, ad.ReadBacks, finalRaw, jmesVars); err != nil {
 		return err
 	}
-	return rt.applyFailWhen(ad, finalRaw, jmesVars)
+	return applyFailWhen(ad, finalRaw, jmesVars)
 }
 
 // applyFailWhen evaluates fail-when against the final response (with bindings as
 // $variables); a truthy result is a non-zero exit. See specverb-actions.md.
-func (rt *runtime) applyFailWhen(ad actionDescriptor, finalRaw []byte, jmesVars map[string]any) error {
+func applyFailWhen(ad actionDescriptor, finalRaw []byte, jmesVars map[string]any) error {
 	if ad.FailWhen == "" {
 		return nil
 	}
