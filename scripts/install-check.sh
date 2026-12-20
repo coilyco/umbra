@@ -32,6 +32,13 @@ expect() {
   fi
 }
 
+# brew exits 0 without installing when a cask named umbra is already there, so a
+# machine that has umbra proves nothing.
+if command -v umbra >/dev/null 2>&1; then
+  printf 'NOT A CLEAN MACHINE: umbra is already at %s. Uninstall it first.\n' "$(command -v umbra)"
+  exit 2
+fi
+
 case $mode in
 brew)
   expect 0 'brew tap coilyco/tap'
