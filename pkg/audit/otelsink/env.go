@@ -52,12 +52,17 @@ func FromEnv(ctx context.Context, serviceName, version string) (*Sink, func(), e
 			cfg.ResourceAttrs["host.name"] = h
 		}
 	}
+	// One host is one row on a board, whichever source spelled its name (COI-5471).
+	if h, ok := cfg.ResourceAttrs["host.name"]; ok {
+		cfg.ResourceAttrs["host.name"] = strings.ToLower(h)
+	}
 	tp, err := NewProvider(ctx, cfg)
 	if err != nil {
 		return nil, func() {}, err
 	}
 	sink := New(tp.Tracer(ScopeName))
 	sink.OKSample = sampleFromEnv(os.Getenv(EnvOKSample))
+	sink.Layer = serviceName
 	flush := func() {
 		c, cancel := context.WithTimeout(context.Background(), FlushBudget)
 		defer cancel()

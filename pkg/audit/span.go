@@ -22,6 +22,10 @@ const (
 	AttrPolicySkip  = "umbra.policy_skipped"
 	AttrCacheStatus = "umbra.cache"
 	AttrEgressHosts = "umbra.egress_host_count"
+	// AttrGuardLayer and AttrGuardRule group refusals from every guard layer on one
+	// board. The shims set them as well (COI-5471).
+	AttrGuardLayer = "guard.layer"
+	AttrGuardRule  = "guard.rule"
 )
 
 // Outcome classes, the distinction the exit-code taxonomy already draws and a
@@ -69,6 +73,9 @@ func (r Record) SpanOf() Span {
 		AttrExitCode: r.ExitCode,
 		AttrRefused:  outcome == OutcomeRefused,
 	}
+	if outcome == OutcomeRefused {
+		attrs[AttrGuardRule] = ruleOf(r.Verb)
+	}
 	putIfSet(attrs, AttrSessionID, r.SessionID)
 	putIfSet(attrs, AttrRepoRoot, r.RepoRoot)
 	putIfSet(attrs, AttrCacheStatus, r.Cache)
@@ -90,6 +97,15 @@ func (r Record) SpanOf() Span {
 		Error:      outcome == OutcomeFailed || outcome == OutcomeInternal,
 		Attributes: attrs,
 	}
+}
+
+// ruleOf names the rule a refusal fired: the refused verb's dotted path, which is
+// stable and low-cardinality, and never empty so a by-rule view has no blank row.
+func ruleOf(verb string) string {
+	if verb == "" {
+		return "unnamed"
+	}
+	return verb
 }
 
 // spanName keeps the dotted verb path, which is already the low-cardinality

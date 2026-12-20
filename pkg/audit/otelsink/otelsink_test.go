@@ -104,3 +104,37 @@ func TestProviderRequiresAServiceName(t *testing.T) {
 		t.Fatal("an unnamed service is unattributable and must fail closed")
 	}
 }
+
+// COI-5471: the layer is the sink's, set on a refusal only and never over a span's own.
+func TestSinkLayerLandsOnARefusalOnly(t *testing.T) {
+	emit := func(rec audit.Record, layer string, extra map[string]any) tracetest.SpanStub {
+		t.Helper()
+		exp := tracetest.NewInMemoryExporter()
+		tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
+		t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+		sink := otelsink.New(tp.Tracer("test"))
+		sink.Layer = layer
+		span := rec.SpanOf()
+		for k, v := range extra {
+			span.Attributes[k] = v
+		}
+		sink.Emit(span)
+		return exp.GetSpans()[0]
+	}
+	refusal := audit.Record{Verb: "aws.ssm.delete-parameter", ExitCode: exitcode.PolicyDenied}
+	if got := attrOf(emit(refusal, "aosguard", nil), audit.AttrGuardLayer).AsString(); got != "aosguard" {
+		t.Errorf("guard.layer = %q, want aosguard", got)
+	}
+	if got := attrOf(emit(refusal, "aosguard", nil), audit.AttrGuardRule).AsString(); got != "aws.ssm.delete-parameter" {
+		t.Errorf("guard.rule = %q", got)
+	}
+	if got := attrOf(emit(refusal, "aosguard", map[string]any{audit.AttrGuardLayer: "beaver"}), audit.AttrGuardLayer).AsString(); got != "beaver" {
+		t.Errorf("a span's own layer was overwritten with %q", got)
+	}
+	if got := attrOf(emit(refusal, "", nil), audit.AttrGuardLayer).AsString(); got != "" {
+		t.Errorf("a sink with no layer added %q", got)
+	}
+	if got := attrOf(emit(audit.Record{Verb: "aws.ssm.get-parameter"}, "aosguard", nil), audit.AttrGuardLayer).AsString(); got != "" {
+		t.Errorf("an allowed call carried guard.layer %q", got)
+	}
+}
