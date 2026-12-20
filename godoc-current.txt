@@ -70,6 +70,10 @@ func RootFlagFallback(ctx context.Context, gf *Guardfile, fb *Fallback, err erro
     RootFlagFallback answers a flag the root does not define: forwarded under
     default-allow, since a pre-verb flag is part of the unnamed surface.
 
+func TakeGlobals(ctx context.Context, gf *Guardfile, argv []string) (context.Context, []string)
+    TakeGlobals moves the declared flags after the program name onto the
+    context. What it does not take stays put, so the root refuses it as before.
+
 
 TYPES
 
@@ -184,6 +188,12 @@ type GateSpec struct {
 }
     GateSpec names a registered preflight gate plus its declarative config.
 
+type GlobalFlag struct {
+	Name       string
+	TakesValue bool
+}
+    GlobalFlag is one flag the wrapped tool accepts ahead of its subcommand.
+
 type Grant struct {
 	Subcommand []string // e.g. ["admin", "user", "list"]
 	Wildcard   bool     // `can run *`: the whole binary passes through
@@ -280,6 +290,8 @@ type Guardfile struct {
 	// Replace installs the generated binary under the wrapped tool's own name,
 	// ahead of it on PATH. See docs/execverb-replacement.md.
 	Replace bool
+	// GlobalFlags are the pre-verb flags a replacement accepts.
+	GlobalFlags []GlobalFlag
 
 	// InheritExit makes a replacement exit with the wrapped tool's own status
 	// and print nothing for it. See docs/execverb-replacement.md.

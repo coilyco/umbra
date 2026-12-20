@@ -93,6 +93,7 @@ func invoke(ctx context.Context, gf *Guardfile, argv []string) (negcontrol.Outco
 	if err != nil {
 		return o, err
 	}
+	ctx, args = TakeGlobals(ctx, gf, args)
 	err = negcontrol.Run(ctx, root, args)
 	if err == nil {
 		err = *unmatched

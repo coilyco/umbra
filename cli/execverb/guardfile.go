@@ -36,6 +36,8 @@ type Guardfile struct {
 	// Replace installs the generated binary under the wrapped tool's own name,
 	// ahead of it on PATH. See docs/execverb-replacement.md.
 	Replace bool
+	// GlobalFlags are the pre-verb flags a replacement accepts.
+	GlobalFlags []GlobalFlag
 
 	// InheritExit makes a replacement exit with the wrapped tool's own status
 	// and print nothing for it. See docs/execverb-replacement.md.
@@ -311,6 +313,9 @@ func (gf *Guardfile) validate() error {
 	if err := gf.validateReplace(); err != nil {
 		return err
 	}
+	if err := gf.validateGlobalFlags(); err != nil {
+		return err
+	}
 	if len(gf.Allow) > 0 {
 		if gf.Bin != "" {
 			return fmt.Errorf("execverb: `allow` is mutually exclusive with `exec` (fail-closed)")
@@ -402,6 +407,8 @@ func (gf *Guardfile) applyTailNode(n *kdl.Node) error {
 		}
 		gf.DefaultAllow = da
 		return nil
+	case "global-flag":
+		return gf.parseGlobalFlag(n)
 	case "action":
 		return gf.appendAction(n)
 	case "provider":

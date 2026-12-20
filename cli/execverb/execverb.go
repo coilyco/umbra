@@ -339,7 +339,8 @@ func actionFor(gf *Guardfile, g Grant, gates []gateFunc, run Runner, host HostRe
 			return exitcode.New(exitcode.Internal, "internal", err, "check the resolve-flag value source and its permissions")
 		}
 		defer unlinkAll(written)
-		argv := append(append(append([]string{}, gf.argvPrefixFor(g)...), g.executionArgv()...), resolved...)
+		// Ahead of argv-prefix, so a pinned prefix still has the last word.
+		argv := append(append(append(append([]string{}, globalsFrom(ctx)...), gf.argvPrefixFor(g)...), g.executionArgv()...), resolved...)
 		if err := run(ctx, g.ExecBin(gf.Bin), argv, env); err != nil {
 			return upstreamFailed(gf, err)
 		}
@@ -382,6 +383,9 @@ func checkCallPolicy(ctx context.Context, gf *Guardfile, g Grant, gates []gateFu
 		if err := gate(args); err != nil {
 			return refused(err, "this call is refused by a Guardfile gate")
 		}
+	}
+	if err := checkGlobals(globalsFrom(ctx), g); err != nil {
+		return refused(err, "this global flag is refused by the Guardfile policy")
 	}
 	// wrap-level guards (the passthrough host gate) apply to every leaf, then
 	// the grant's own argv guards.
@@ -502,7 +506,11 @@ func isFlagSelector(sel string) bool {
 // or the trimmed stdout of a `shell <cmd>` source resolved once via host.
 func selectorValues(ctx context.Context, wc WhenClause, g Grant, args []string, host HostResolver) ([]string, error) {
 	if len(wc.SourceCmd) == 0 {
-		return resolveSelector(wc.Selector, args, g.ValueFlags...), nil
+		values := resolveSelector(wc.Selector, args, g.ValueFlags...)
+		if isFlagSelector(wc.Selector) {
+			values = append(values, globalValues(globalsFrom(ctx), wc.Selector)...)
+		}
+		return values, nil
 	}
 	out, err := host(ctx, wc.SourceCmd)
 	if err != nil {

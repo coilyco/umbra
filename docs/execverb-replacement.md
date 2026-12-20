@@ -66,11 +66,9 @@ What a replacement does buy is real and worth having: every granted call is vali
 
 ## Limits
 
-Both of these are limits of the closed default rather than of replacements:
-[`default-allow`](execverb-default-allow.md) forwards a pre-verb flag and every
-unnamed verb, so a replacement can name only its boundary.
+[`default-allow`](execverb-default-allow.md) forwards pre-verb flags and unnamed verbs.
 
-- **Pre-verb global flags are not mounted.** `git -C /elsewhere status` is refused, because the flag arrives before any grant claims it. A `can run "*"` funnel sees them, which is how [a guarded git](#a-guarded-git) works. Tracked at `teable:coilyco-flight-deck/umbra#7324`.
+- **A pre-verb flag is refused unless declared** as `global-flag "-C" takes="value"` (or `"nothing"`). Guards read it (`deny-when "-C"` or `"git-dir"`), and the tool gets it ahead of `argv-prefix`. Sealed and `bin` grants take none, and a wrap with `gate`, `action`, `allow`, `default-allow`, or `can run "*"` does not load. A flag such as git's `-c` can change what runs.
 - **A child's failure exits 3 and prints a line**, unless the wrap declares `inherit-exit-status`, which passes the tool's own status through silently.
 - **One tool per binary.** The busybox shape, one binary dispatching on `argv[0]` behind a symlink farm, is not what this builds.
 
