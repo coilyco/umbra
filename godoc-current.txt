@@ -90,9 +90,10 @@ type CaseEnv struct{ Name, Value string }
     CaseEnv is one variable a case sets. Every other variable is cleared.
 
 type CaseFixture struct {
-	Kind   string // "dir", "file" or "symlink"
-	Path   string
-	Target string // symlink only
+	Kind    string // "dir", "file" or "symlink"
+	Path    string
+	Target  string // symlink only
+	Content string // file only, may name {tmp}
 }
     CaseFixture is a file the case needs on disk, always under {tmp}.
 

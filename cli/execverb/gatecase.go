@@ -27,9 +27,10 @@ type CaseEnv struct{ Name, Value string }
 
 // CaseFixture is a file the case needs on disk, always under {tmp}.
 type CaseFixture struct {
-	Kind   string // "dir", "file" or "symlink"
-	Path   string
-	Target string // symlink only
+	Kind    string // "dir", "file" or "symlink"
+	Path    string
+	Target  string // symlink only
+	Content string // file only, may name {tmp}
 }
 
 // casePlaceholder is replaced by the case's own temporary directory.
@@ -113,12 +114,20 @@ func (gc *GateCase) applyFixture(kind string, args []kdl.Value) error {
 	if kind == "symlink" {
 		want = 2
 	}
+	if kind == "file" && len(args) == 2 {
+		want = 2
+	}
 	if len(args) != want {
-		return fmt.Errorf("`%s` takes %d path(s), got %d", kind, want, len(args))
+		return fmt.Errorf("`%s` takes %d path(s), got %d (a file may also take its content)", kind, want, len(args))
 	}
 	f := CaseFixture{Kind: kind, Path: args[0].String()}
-	if kind == "symlink" {
+	switch kind {
+	case "symlink":
 		f.Target = args[1].String()
+	case "file":
+		if len(args) == 2 {
+			f.Content = args[1].String()
+		}
 	}
 	if !strings.HasPrefix(f.Path, casePlaceholder+"/") {
 		return fmt.Errorf("%s %q must sit under %s, the case's own directory (fail-closed)", kind, f.Path, casePlaceholder)
