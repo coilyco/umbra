@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/coilyco/umbra/internal/homedir"
 )
 
 const grantTimeLayout = "2006-01-02T15:04Z"
@@ -89,7 +91,7 @@ func (g pathsWithin) grants() map[grantKey]bool {
 	role := os.Getenv(g.grantsRoleEnv)
 	path := g.grantsFile
 	if rest, ok := strings.CutPrefix(path, "~/"); ok {
-		home, err := os.UserHomeDir()
+		home, err := homedir.Dir()
 		if err != nil {
 			return out
 		}

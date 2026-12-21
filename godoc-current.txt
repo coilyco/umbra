@@ -2351,6 +2351,19 @@ func Policy() *cli.Command
     Policy is the tree for the metacharacter-gate demo.
 
 
+## github.com/coilyco/umbra/internal/homedir
+
+package homedir // import "github.com/coilyco/umbra/internal/homedir"
+
+Package homedir names the home directory without trusting $HOME alone.
+
+FUNCTIONS
+
+func Dir() (string, error)
+    Dir is $HOME when set, else the passwd home of the current user, as Python's
+    expanduser does. A guard runs under `env -i` in hooks and CI.
+
+
 ## github.com/coilyco/umbra/internal/umbracli
 
 package umbracli // import "github.com/coilyco/umbra/internal/umbracli"

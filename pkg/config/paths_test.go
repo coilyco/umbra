@@ -3,6 +3,7 @@ package config_test
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/coilyco/umbra/pkg/config"
@@ -70,5 +71,19 @@ func TestRepoAuditSlugRunsTheResolvedGit(t *testing.T) {
 	config.ResetRepoSlugCacheForTest()
 	if got := config.RepoAuditSlug(); got != config.UnrootedAuditName || !called {
 		t.Fatalf("slug = %q, resolver called = %v; want the unrooted name via config.GitBinary", got, called)
+	}
+}
+
+// A guard run by a hook or CI has no $HOME, and the Python stubs it replaced did not
+// need one. The audit path falls back to the passwd home (COI-5434).
+func TestDefaultAuditPathWithHomeUnset(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	path, err := config.DefaultAuditPath()
+	if err != nil {
+		t.Fatalf("DefaultAuditPath with HOME unset: %v", err)
+	}
+	if path == "" || !filepath.IsAbs(path) {
+		t.Fatalf("want an absolute audit path, got %q", path)
 	}
 }
