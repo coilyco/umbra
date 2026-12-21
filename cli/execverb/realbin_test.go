@@ -318,3 +318,37 @@ func TestEveryGuardedToolSkipsAWrapperAheadAndStopsAtItsDepthLimit(t *testing.T)
 		})
 	}
 }
+
+// A caller may exec the tool with no PATH at all: trufflehog runs git with one variable.
+// The old Python stubs fell back to the default path, so the Go ones must (COI-5434).
+func TestResolveRealUsesTheDefaultPathWhenPathIsUnsetOrEmpty(t *testing.T) {
+	requireUnix(t)
+	for name, set := range map[string]func(*testing.T){
+		"empty": func(t *testing.T) { t.Setenv("PATH", "") },
+		"unset": func(t *testing.T) {
+			t.Setenv("PATH", "")
+			if err := os.Unsetenv("PATH"); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			set(t)
+			got, err := ResolveRealExcluding("sh", t.TempDir())
+			if err != nil {
+				t.Fatalf("no PATH must search the default path: %v", err)
+			}
+			if !filepath.IsAbs(got) {
+				t.Fatalf("want an absolute path, got %q", got)
+			}
+		})
+	}
+}
+
+func TestResolveRealKeepsAnExplicitPathExclusive(t *testing.T) {
+	requireUnix(t)
+	t.Setenv("PATH", t.TempDir())
+	if _, err := ResolveRealExcluding("sh", t.TempDir()); err == nil {
+		t.Fatal("a PATH that names only an empty directory must not fall back to the default path")
+	}
+}

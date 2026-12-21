@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -85,7 +86,7 @@ func resolvePinned(bin string, selfInfo os.FileInfo) (string, error) {
 // walkPath returns the first PATH entry holding bin outside excludeDir and selfInfo (nil
 // excludes nothing). On PATH, the walk starts after excludeDir. See the replacement doc.
 func walkPath(bin string, excludeDir, selfInfo os.FileInfo) (string, error) {
-	entries := afterDir(filepath.SplitList(os.Getenv("PATH")), excludeDir)
+	entries := afterDir(filepath.SplitList(searchPath()), excludeDir)
 	for _, dir := range entries {
 		if dir == "" {
 			dir = "."
@@ -107,6 +108,18 @@ func walkPath(bin string, excludeDir, selfInfo os.FileInfo) (string, error) {
 		return candidate, nil
 	}
 	return "", recursionError(bin, "every PATH candidate was this replacement itself or absent")
+}
+
+// defaultSearchPath is where a bare name is found when PATH is unset or empty.
+const defaultSearchPath = "/usr/local/bin:/usr/bin:/bin"
+
+// searchPath is $PATH, or the default when it names nothing, as execvp does. Tools
+// such as trufflehog exec git with a one-variable environment.
+func searchPath() string {
+	if path := os.Getenv("PATH"); path != "" || runtime.GOOS == "windows" {
+		return path
+	}
+	return defaultSearchPath
 }
 
 // afterDir drops entries up to and including dir. All are kept when dir is nil or
