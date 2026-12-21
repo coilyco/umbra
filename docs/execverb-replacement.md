@@ -33,8 +33,8 @@ A replacement wins PATH under the wrapped tool's own name, and the exec path res
 
 Two guards, and both are needed:
 
-- **Resolution excludes the wrapper.** `ResolveReal` walks PATH from after the replacement's own directory (a wrapper ahead of it would loop), or all of it when that directory is off PATH. It skips itself by inode, symlinks followed. `UMBRA_REPLACE_DEPTH_<TOOL>` refuses at 4 as a backstop. When nothing survives it refuses, as `internal`, not policy: the host holds no copy of the tool.
-- **The child's PATH loses the shim directory.** Resolution alone is not enough, because the wrapped tool, or another wrapper in front of it, re-resolves its own name and lands back on the replacement. That is not hypothetical. Installing a `git` replacement on a host already carrying a second `git` shim, one that strips only its own directory, hangs: each wrapper skips itself, finds the other, and loops.
+- **Resolution excludes the wrapper.** `ResolveReal` walks PATH from after the replacement's own directory (a wrapper ahead of it would loop), or all of it when that directory is off PATH. It skips itself by inode, symlinks followed. With no PATH it walks `/usr/local/bin:/usr/bin:/bin`. `UMBRA_REPLACE_DEPTH_<TOOL>` refuses at 4 as a backstop. When nothing survives it refuses as `internal`: the host holds no copy.
+- **The child's PATH loses the shim directory.** Resolution alone is not enough, because the wrapped tool, or another wrapper in front of it, re-resolves its own name and lands back on the replacement. Installing a `git` replacement on a host already carrying a second `git` shim, one that strips only its own directory, hangs: each wrapper skips itself, finds the other, and loops.
 
 The second guard has a cost. Everything a replacement spawns sees the shim directory gone, so a sibling replacement installed beside it is absent from that subprocess tree's PATH. A wrapper a wrapped tool re-enters is a hang rather than a boundary, and a shim was never the boundary anyway (below).
 
