@@ -108,7 +108,7 @@ func (gc GateCase) expand(tmp string) GateCase {
 	}
 	out.Fixtures = nil
 	for _, f := range gc.Fixtures {
-		out.Fixtures = append(out.Fixtures, CaseFixture{Kind: f.Kind, Path: sub(f.Path), Target: sub(f.Target)})
+		out.Fixtures = append(out.Fixtures, CaseFixture{Kind: f.Kind, Path: sub(f.Path), Target: sub(f.Target), Content: sub(f.Content)})
 	}
 	return out
 }
@@ -130,7 +130,7 @@ func (gc GateCase) build(tmp string) error {
 		case "dir":
 			err = os.MkdirAll(p, 0o700)
 		case "file":
-			err = os.WriteFile(p, nil, 0o600)
+			err = os.WriteFile(p, []byte(f.Content), 0o600)
 		case "symlink":
 			err = os.Symlink(filepath.FromSlash(f.Target), p)
 		}

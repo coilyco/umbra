@@ -42,6 +42,9 @@ type pathsWithin struct {
 	reason    string
 	execAllow []string   // the commands a find -exec may run; nil leaves -exec unchecked
 	protect   [][]string // path component runs no operand may name or sit under
+
+	grantsFile    string // role grants for single files outside the roots; "" grants nothing
+	grantsRoleEnv string // the variable naming the role a grant is held against
 }
 
 // buildPathsWithin reads the gate's options. Every misconfiguration fails the
@@ -64,10 +67,30 @@ func buildPathsWithin(gs GateSpec) (gateFunc, error) {
 	if len(g.execAllow) > 0 && g.operands != operandsFind {
 		return nil, fmt.Errorf("%s: exec-allow belongs to operands %q", gatePathsWithin, operandsFind)
 	}
+	if err := g.checkGrants(); err != nil {
+		return nil, err
+	}
 	if len(g.rootEnv)+len(g.parentEnv) == 0 {
 		return nil, fmt.Errorf("%s needs `root-env` or `root-parent-env`: with neither, nothing could switch the gate on", gatePathsWithin)
 	}
 	return g.check, nil
+}
+
+// checkGrants fails the build for grants that could never apply: the two options
+// go together, the file is absolute or under ~, and only rm and mv readings fit.
+func (g pathsWithin) checkGrants() error {
+	if g.grantsFile == "" && g.grantsRoleEnv == "" {
+		return nil
+	}
+	switch {
+	case g.grantsFile == "" || g.grantsRoleEnv == "":
+		return fmt.Errorf("%s: `grants-file` and `grants-role-env` go together", gatePathsWithin)
+	case !filepath.IsAbs(g.grantsFile) && !strings.HasPrefix(g.grantsFile, "~/"):
+		return fmt.Errorf("%s: grants-file %q must be absolute or start with ~/", gatePathsWithin, g.grantsFile)
+	case g.operands != operandsPositional && g.operands != operandsWithTarget:
+		return fmt.Errorf("%s: grants belong to operands %q or %q", gatePathsWithin, operandsPositional, operandsWithTarget)
+	}
+	return nil
 }
 
 func pathsWithinOptions(options map[string][]string) (pathsWithin, error) {
@@ -91,13 +114,10 @@ func pathsWithinOptions(options map[string][]string) (pathsWithin, error) {
 			g.fixed = values
 		case "exec-allow":
 			g.execAllow = values
-		case "protect":
-			var err error
-			if g.protect, err = parseProtect(values); err != nil {
+		default:
+			if err := g.setLaterOption(key, values); err != nil {
 				return g, err
 			}
-		default:
-			return g, fmt.Errorf("%s: unknown node %q", gatePathsWithin, key)
 		}
 	}
 	return g, nil
@@ -122,7 +142,7 @@ func (g pathsWithin) check(argv []string) error {
 		if followed[operand] {
 			resolved = realpathLoose(operand)
 		}
-		if len(roots) == 0 || !withinAny(resolved, roots) {
+		if (len(roots) == 0 || !withinAny(resolved, roots)) && !g.grantAdmits(argv, operand, resolved) {
 			return g.refuse(fmt.Sprintf("%q is outside the directories this call may touch", operand))
 		}
 		if run := g.protectedRun(resolved); run != "" {

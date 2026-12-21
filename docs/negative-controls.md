@@ -40,7 +40,7 @@ can run "*" {
 * **`gate="<name>"`** says which gate a case proves. It is needed only when the grant carries more than one, and a case with no gate to prove fails the parse.
 * **`env "NAME" "value"`** is the whole environment of the case apart from `HOME`, `USERPROFILE`, `PATH` and the temporary-directory variables. An ambient variable never reaches a case, so an unset one is how a case pins "inert when nothing is named".
 * **`cwd`** is where the call runs, for relative operands and `..`. It defaults to the case's own directory.
-* **`{tmp}`** is a fresh directory per case, removed after it. `dir`, `file` and `symlink` build files there, and each must sit under `{tmp}`, which is how a case pins a symlink through a parent. A symlink's target may point anywhere.
+* **`{tmp}`** is a fresh directory per case, removed after it. `dir`, `file` and `symlink` build files there (`file` takes an optional second argument, the content, which may name `{tmp}`), and each must sit under `{tmp}`, which is how a case pins a symlink through a parent. A symlink's target may point anywhere.
 * **`argv`** is what the caller types, run through the same command tree as a live call. Any argument check that tree carries runs on a case too.
 
 The environment and working directory are swapped for each case and restored after, so the check is not safe to run concurrently with anything that reads either.

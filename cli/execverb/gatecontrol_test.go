@@ -215,3 +215,61 @@ func TestGateCaseParseRefusals(t *testing.T) {
 		})
 	}
 }
+
+// A grant case carries its own grants file as a fixture with content, and a HOME
+// that points at the case, so the proof never reads the host's real grants.
+func TestGateCasesProveARoleGrantOutsideTheRoots(t *testing.T) {
+	src := `wrap rm {
+	exec rm
+	replace
+	can run "*" {
+		gate paths-within {
+			operands "positional"
+			root-parent-env "UMBRA_TEST_SHADOW"
+			grants-file "~/grants.txt"
+			grants-role-env "UMBRA_TEST_ROLE"
+		}
+		must-admit "a granted file outside the shadow" {
+			env "UMBRA_TEST_SHADOW" "{tmp}/shadow/projects"
+			env "UMBRA_TEST_ROLE" "ops"
+			env "HOME" "{tmp}/home"
+			file "{tmp}/home/grants.txt" "delete ops 2099-12-31T23:59Z {tmp}/outside/token"
+			file "{tmp}/outside/token"
+			argv "{tmp}/outside/token"
+		}
+		must-refuse "an ended grant" {
+			env "UMBRA_TEST_SHADOW" "{tmp}/shadow/projects"
+			env "UMBRA_TEST_ROLE" "ops"
+			env "HOME" "{tmp}/home"
+			file "{tmp}/home/grants.txt" "delete ops 2000-01-01T00:00Z {tmp}/outside/token"
+			file "{tmp}/outside/token"
+			argv "{tmp}/outside/token"
+		}
+		must-refuse "another role" {
+			env "UMBRA_TEST_SHADOW" "{tmp}/shadow/projects"
+			env "UMBRA_TEST_ROLE" "other"
+			env "HOME" "{tmp}/home"
+			file "{tmp}/home/grants.txt" "delete ops 2099-12-31T23:59Z {tmp}/outside/token"
+			file "{tmp}/outside/token"
+			argv "{tmp}/outside/token"
+		}
+		must-refuse "recursive over a granted file" {
+			env "UMBRA_TEST_SHADOW" "{tmp}/shadow/projects"
+			env "UMBRA_TEST_ROLE" "ops"
+			env "HOME" "{tmp}/home"
+			file "{tmp}/home/grants.txt" "delete ops 2099-12-31T23:59Z {tmp}/outside/token"
+			file "{tmp}/outside/token"
+			argv "-r" "{tmp}/outside/token"
+		}
+	}
+}`
+	cs := gateControlsFor(t, src)
+	if len(cs) != 4 {
+		t.Fatalf("got %d controls, want one per case: %+v", len(cs), cs)
+	}
+	for _, c := range cs {
+		if !c.Holds() {
+			t.Errorf("%s %q does not hold: observed %s, without it %s", c.Kind, c.Rule, c.Observed, c.Without)
+		}
+	}
+}
