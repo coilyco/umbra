@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/coilyco/umbra/internal/homedir"
 )
 
 const gatePathsWithin = "paths-within"
@@ -202,7 +204,7 @@ func (g pathsWithin) roots() (roots []string, active bool) {
 			found = append(found, realpathLoose(r))
 		}
 	}
-	home, _ := os.UserHomeDir()
+	home, _ := homedir.Dir()
 	if home != "" {
 		home = realpathLoose(home)
 	}

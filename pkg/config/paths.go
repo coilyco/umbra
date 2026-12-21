@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/coilyco/umbra/internal/homedir"
 )
 
 // AuditSubdir is the subdirectory under the global dir where per-repo audit
@@ -26,7 +28,7 @@ const UnrootedAuditName = "_unrooted"
 // GlobalDir returns ~/<app-dir> (e.g. ~/.ward), expanded against $HOME.
 // Returns an error only if $HOME cannot be resolved.
 func GlobalDir() (string, error) {
-	home, err := os.UserHomeDir()
+	home, err := homedir.Dir()
 	if err != nil {
 		return "", fmt.Errorf("config: resolve home: %w", err)
 	}

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/coilyco/umbra/internal/homedir"
 )
 
 // FallbackAppDir is the app dir used when the consumer never calls SetAppDir.
@@ -76,7 +78,7 @@ func CacheDir() string {
 	if dir := os.Getenv(CacheDirEnv()); dir != "" {
 		return dir
 	}
-	home, err := os.UserHomeDir()
+	home, err := homedir.Dir()
 	if err != nil || home == "" {
 		home = os.TempDir()
 	}
