@@ -240,11 +240,42 @@ func TestProfileDecision_RoundTripsJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
+	if !strings.Contains(string(b), `"declared_coordinate"`) {
+		t.Fatalf("marshal is missing declared_coordinate: %s", b)
+	}
+	if strings.Contains(string(b), `"coordinate"`) {
+		t.Fatalf("marshal emitted the old coordinate key: %s", b)
+	}
 	var got audit.ProfileDecision
 	if err := json.Unmarshal(b, &got); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	if got != pd {
 		t.Errorf("round-trip mismatch: %+v vs %+v", got, pd)
+	}
+}
+
+// Rows already on disk carry the old key, and a reader must still see their tiers.
+func TestProfileDecision_ReadsTheOldCoordinateKey(t *testing.T) {
+	old := []byte(`{"allowed":true,"profile":"mobile","source":"override",` +
+		`"coordinate":{"data_security":"high","network_egress":"allowlisted"},"reason":"ok"}`)
+	var got audit.ProfileDecision
+	if err := json.Unmarshal(old, &got); err != nil {
+		t.Fatalf("unmarshal old row: %v", err)
+	}
+	if got.Coordinate.DataSecurity != "high" || got.Coordinate.NetworkEgress != "allowlisted" {
+		t.Errorf("old coordinate key not read: %+v", got.Coordinate)
+	}
+}
+
+func TestProfileDecision_NewKeyWinsWhenBothArePresent(t *testing.T) {
+	both := []byte(`{"allowed":true,"declared_coordinate":{"data_security":"low"},` +
+		`"coordinate":{"data_security":"high"}}`)
+	var got audit.ProfileDecision
+	if err := json.Unmarshal(both, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got.Coordinate.DataSecurity != "low" {
+		t.Errorf("declared_coordinate should win, got %+v", got.Coordinate)
 	}
 }
