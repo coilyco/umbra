@@ -37,4 +37,4 @@ A `value` naming a provider that is neither built-in nor declared is an error at
 
 ## The `description` node
 
-Every `.kdl` spec may carry a top-level `description "..."` node, sibling of the root block and present on both dialects. It is **queryable contract data rather than a comment header**, the sanctioned home for standing context. A single string argument, with KDL's multi-line literals available for longer prose. An empty `description ""` fails closed, so the node is never a silent no-op.
+Every `.kdl` spec may carry a top-level `description "..."` node, sibling of the root block and present on both dialects. It is **queryable contract data rather than a comment header**, the sanctioned home for standing context. A single string argument, with KDL's multi-line literals available for longer prose. An empty `description ""` fails closed, so the node is never a silent no-op. In the exec dialect its first sentence is also the area's one-line `--help` purpose, so write it to say what the area holds and whether it writes.

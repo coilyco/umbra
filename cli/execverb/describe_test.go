@@ -183,3 +183,49 @@ func TestDescribeWildcard(t *testing.T) {
 		t.Error("wildcard markdown should mark open passthrough")
 	}
 }
+
+// The one-line --help purpose is the description's first sentence, so an area names
+// what it holds and whether it writes before the long prose of `describe`.
+func TestRootUsageIsTheDescriptionsFirstSentence(t *testing.T) {
+	cases := map[string]string{
+		"one sentence with a stop": `description "Reads AWS state. Writes nothing."`,
+		"no stop":                  `description "Reads AWS state"`,
+		"stop inside a version":    `description "Reads AWS v2.1 state. Writes nothing."`,
+		"a wrapped first sentence": "description \"\"\"\n    Reads AWS\n    state. Writes nothing.\n    \"\"\"",
+	}
+	want := map[string]string{
+		"one sentence with a stop": "Reads AWS state",
+		"no stop":                  "Reads AWS state",
+		"stop inside a version":    "Reads AWS v2.1 state",
+		"a wrapped first sentence": "Reads AWS state",
+	}
+	for name, src := range cases {
+		t.Run(name, func(t *testing.T) {
+			gf, err := Parse([]byte(src + "\n" + describeFixture))
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			root, err := Build(Config{Guardfile: gf})
+			if err != nil {
+				t.Fatalf("build: %v", err)
+			}
+			if root.Usage != want[name] {
+				t.Errorf("Usage = %q, want %q", root.Usage, want[name])
+			}
+		})
+	}
+}
+
+func TestRootUsageWithoutADescriptionKeepsTheGenericLine(t *testing.T) {
+	gf, err := Parse([]byte(describeFixture))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	root, err := Build(Config{Guardfile: gf})
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	if !strings.HasPrefix(root.Usage, "guarded ") || !strings.HasSuffix(root.Usage, "verbs (exec dialect)") {
+		t.Errorf("Usage = %q, want the generic exec-dialect line", root.Usage)
+	}
+}
