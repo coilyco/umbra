@@ -78,7 +78,7 @@ func Build(cfg Config) (*cli.Command, error) {
 	providers := valuesource.Merge(cfg.Providers)
 	root := &cli.Command{
 		Name:  gf.Group[len(gf.Group)-1],
-		Usage: fmt.Sprintf("guarded %s verbs (exec dialect)", strings.Join(gf.Group, " ")),
+		Usage: rootUsage(gf),
 	}
 	if err := validateRefusals(gf); err != nil {
 		return nil, err
@@ -104,6 +104,27 @@ func Build(cfg Config) (*cli.Command, error) {
 		return nil, err
 	}
 	return root, nil
+}
+
+// rootUsage is the one-line --help purpose: the guardfile description's first
+// sentence when it has one, else the generic exec-dialect line.
+func rootUsage(gf *Guardfile) string {
+	if first := firstSentence(gf.Description); first != "" {
+		return first
+	}
+	return fmt.Sprintf("guarded %s verbs (exec dialect)", strings.Join(gf.Group, " "))
+}
+
+// firstSentence cuts prose at the first full stop that ends a word, joins its
+// lines, and drops the stop, since a --help Usage line carries none.
+func firstSentence(prose string) string {
+	text := strings.Join(strings.Fields(prose), " ")
+	for i := 0; i < len(text); i++ {
+		if text[i] == '.' && (i+1 == len(text) || text[i+1] == ' ') {
+			return text[:i]
+		}
+	}
+	return text
 }
 
 // defaults fills the three injectable seams a caller may leave nil: the verb
