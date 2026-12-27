@@ -17,6 +17,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	cmd := app()
 	cmd.Writer = stdout
 	cmd.ErrWriter = stderr
+	// An ExitCoder error must reach exitCode below, not urfave's own exit.
+	cmd.ExitErrHandler = func(context.Context, *cli.Command, error) {}
 	if err := cmd.Run(ctx, args); err != nil {
 		_, _ = fmt.Fprintln(stderr, "umbra:", err)
 		return exitCode(err)

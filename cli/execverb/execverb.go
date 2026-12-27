@@ -79,6 +79,8 @@ func Build(cfg Config) (*cli.Command, error) {
 	root := &cli.Command{
 		Name:  gf.Group[len(gf.Group)-1],
 		Usage: rootUsage(gf),
+		// urfave 3.16 exits on an ExitCoder before main maps it, so keep the error.
+		ExitErrHandler: func(context.Context, *cli.Command, error) {},
 	}
 	if err := validateRefusals(gf); err != nil {
 		return nil, err
