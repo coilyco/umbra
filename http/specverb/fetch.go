@@ -279,12 +279,24 @@ func renderFetchPlan(desc fetchDescriptor, url string, headers http.Header) erro
 }
 
 func (rt *runtime) fireFetch(ctx context.Context, desc fetchDescriptor, url string, headers http.Header) error {
+	body, err := rt.doFetch(ctx, desc, url, headers)
+	if err != nil {
+		return err
+	}
+	if len(body) > 0 {
+		fmt.Print(string(body))
+	}
+	return nil
+}
+
+// doFetch sends the fetch and returns the response body, failing on a 4xx or 5xx.
+func (rt *runtime) doFetch(ctx context.Context, desc fetchDescriptor, url string, headers http.Header) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, desc.Method, url, nil)
 	if err != nil {
-		return exitcode.New(exitcode.Internal, "internal", err, "")
+		return nil, exitcode.New(exitcode.Internal, "internal", err, "")
 	}
 	if err := rt.Authorize(ctx, req); err != nil {
-		return err
+		return nil, err
 	}
 	for k, vals := range headers {
 		for _, v := range vals {
@@ -293,19 +305,16 @@ func (rt *runtime) fireFetch(ctx context.Context, desc fetchDescriptor, url stri
 	}
 	resp, err := rt.Client.Do(req)
 	if err != nil {
-		return exitcode.New(exitcode.UpstreamFailed, "upstream_failed", err, "the API was unreachable")
+		return nil, exitcode.New(exitcode.UpstreamFailed, "upstream_failed", err, "the API was unreachable")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode >= 400 {
-		return exitcode.New(exitcode.UpstreamFailed, "upstream_failed",
+		return nil, exitcode.New(exitcode.UpstreamFailed, "upstream_failed",
 			fmt.Errorf("fetch %q (%s): %s %s -> %s: %s", desc.Name, desc.Leaf, desc.Method, url, resp.Status, strings.TrimSpace(string(body))),
 			"the API rejected the request")
 	}
-	if len(body) > 0 {
-		fmt.Print(string(body))
-	}
-	return nil
+	return body, nil
 }
 
 func fetchUsage(desc fetchDescriptor) string {
