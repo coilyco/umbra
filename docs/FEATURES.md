@@ -33,7 +33,7 @@ Inventory of umbra today, grouped by **guarded surface** over a shared `pkg/`. S
   read. See [value providers](value-providers.md).
 - **config** / **stepflow** / **flock** / **skillgen** - Cache and audit-path derivation rooted at the consumer's app dir, a transport-agnostic ordered sequence engine, an advisory build lock, and the skill projection the driver emits.
 - **mcpclient** - The Model Context Protocol client the mcp dialect speaks: one declared upstream over stdio or Streamable HTTP, the calls the dialect needs, and an optional progress sink. Policy-free, so it sits in the core.
-- **mcpapps** - The MCP Apps host bridge: the frames a rendered widget sends back, answered under the guardfile's `widget` block rather than forwarded. Tool calls, resource reads, link opens, and downloads each take their own grant, and progress rides back under the view's own token. Transport-free and policy-free, so a consumer supplies the presenter and `http/mcpverb` supplies the policy. See [mcpapps.md](mcpapps.md).
+- **mcpapps** - The MCP Apps host bridge: the frames a rendered widget sends back, answered under the guardfile's `widget` block not forwarded. Tool calls, resource reads, link opens, and downloads each take their own grant, and progress rides back under the view's own token. `http/mcpverb` supplies the policy, and `Page` embeds two frames on two origins, with the guardfile's CSP and a log. See [mcpapps.md](mcpapps.md).
 
 ## Two front doors
 

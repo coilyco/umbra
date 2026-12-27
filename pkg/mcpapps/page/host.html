@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="umbra-sandbox-origin" content="{{.SandboxOrigin}}">
+<title>MCP App host</title>
+<style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style>
+<body><script>
+const sandboxOrigin = document.querySelector('meta[name=umbra-sandbox-origin]').content;
+const frame = document.createElement('iframe');
+frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+frame.src = sandboxOrigin + '/sandbox.html';
+const toView = (m) => frame.contentWindow.postMessage(m, sandboxOrigin);
+window.addEventListener('message', async (e) => {
+  if (e.source !== frame.contentWindow || e.origin !== sandboxOrigin) return;
+  const m = e.data;
+  if (m && m.type === 'umbra/sandbox-ready') {
+    const html = await (await fetch('/view')).text();
+    frame.contentWindow.postMessage({type: 'umbra/view', html}, sandboxOrigin);
+    return;
+  }
+  if (!m || m.jsonrpc !== '2.0') return;
+  const res = await fetch('/frame', {
+    method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(m),
+  });
+  if (res.ok) { (await res.json()).forEach(toView); return; }
+  // A request owes one reply, so a refused POST still gets an error answer.
+  if (m.id !== undefined) {
+    toView({jsonrpc: '2.0', id: m.id, error: {code: -32002, message: 'host refused the frame: HTTP ' + res.status}});
+  }
+});
+new EventSource('/events').onmessage = (e) => toView(JSON.parse(e.data));
+document.body.appendChild(frame);
+</script></body>

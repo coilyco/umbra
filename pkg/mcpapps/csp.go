@@ -16,9 +16,10 @@ type CSPSources struct {
 	Frame   []string
 	BaseURI []string
 
-	// Report names a collector path for violation reports. It is umbra's
-	// addition rather than the spec's, and it grants nothing.
-	Report string
+	// Report names a collector path for violation reports, and Ancestor the one
+	// origin allowed to frame the page. Both are umbra's, and neither grants.
+	Report   string
+	Ancestor string
 }
 
 // Declared reports whether the view named any domain. None of them selects the
@@ -62,6 +63,9 @@ func CSP(s CSPSources) string {
 	}
 	if report := strings.TrimSpace(s.Report); report != "" {
 		directives = append(directives, "report-uri "+report)
+	}
+	if ancestor := strings.TrimSpace(s.Ancestor); ancestor != "" {
+		directives = append(directives, "frame-ancestors "+ancestor)
 	}
 	return strings.Join(directives, "; ") + ";"
 }

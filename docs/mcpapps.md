@@ -30,24 +30,22 @@ Walkthrough: [`guides/mcpapps.md`](../guides/mcpapps.md) replays a real widget's
 
 ## Why a widget needs its own policy
 
-A measured widget fired **eleven unprompted `tools/call` frames** in the first few seconds of rendering, and the prototype host answered all of them without asking anything (inbox#505 comment 82130). The spec's answer is a sandboxed iframe plus per-call consent. Consent at that rate is not consent.
-
-So the grant is declarative and the default is nothing:
+A measured widget fired **eleven unprompted `tools/call` frames** in its first seconds (inbox#505 comment 82130), so per-call consent is not consent. The grant is declarative and the default is nothing:
 
 - **A grant with no `widget` block gates nothing in.** An undeclared widget renders and reaches no upstream.
 - **`can call *` is a parse error inside `widget`**, though the outer block takes one. A wildcard over a view is the unconditional forwarding this block exists to replace.
-- **`tools/list` answers from the grant, not the upstream.** A view told about a tool it may not call is invited to make a call that will refuse. Same deny-by-absence rule as [descriptors](specverb-descriptors.md).
+- **`tools/list` answers from the grant, not the upstream.** The same deny-by-absence rule as [descriptors](specverb-descriptors.md).
 - **`resources/list` is filtered through the same check `resources/read` uses**, so an enumeration and a read agree.
 
-Guards inside a `widget` grant are checked against the **called** tool's locked schema, not the instantiating one's, and a selector that tool does not take fails the build. A guard matching nothing reads like a guard that passed.
+Guards inside a `widget` grant are checked against the **called** tool's locked schema, not the instantiating one's, and a selector that tool does not take fails the build. A guard matching nothing reads as one that passed.
 
 ## Three URI verbs, three grants
 
-`read`, `open`, and `save` gate `resources/read`, `ui/open-link`, and `ui/download-file`. Each takes an unanchored regex over the whole URI, and each is its own sentence because they reach different places: being able to read a `ui://` resource is not permission to open a link in the operator's browser, and neither is permission to write a file. With no sentence for a verb, the view gets none of it.
+`read`, `open`, and `save` gate `resources/read`, `ui/open-link`, and `ui/download-file`, each by an unanchored regex over the whole URI. Each is its own sentence because they reach different places, and with no sentence for a verb the view gets none of it.
 
 `ui/download-file` carries either a resource link or an inline resource. Both are addressed by URI, both are gated, and one permitted item in a request cannot carry an unpermitted one alongside it.
 
-**A capability is declared only when the host wired a handler for it.** `Host.OpenLink` and `Host.SaveFile` are the consumer's, since umbra has no browser and no filesystem opinion. Leaving one nil keeps `openLinks` or `downloadFile` out of `hostCapabilities`, so a view learns rather than asking for what never happens.
+**A capability is declared only when the host wired a handler for it.** `Host.OpenLink` and `Host.SaveFile` are the consumer's. Leaving one nil keeps `openLinks` or `downloadFile` out of `hostCapabilities`, so a view learns rather than asking for what never happens.
 
 ## A refusal is a reply
 
@@ -58,11 +56,11 @@ policy_denied: tool "wipe_disk" is not granted to the view of get_system_info;
 add `can call wipe_disk` to its `widget` block
 ```
 
-Dropping the frame instead would leave the view waiting on a reply that never arrives, which is the same silent-failure class as the traps below. `mcpverb` guards reuse `opcore.CheckProxyRules`, so a view call and a CLI leaf refuse on identical regex semantics rather than two implementations that drift.
+A dropped frame would leave the view waiting forever, the silent-failure class below. `mcpverb` guards reuse `opcore.CheckProxyRules`, so a view call and a CLI leaf refuse on identical regex semantics rather than two implementations that drift.
 
 ## Progress, under the view's own token
 
-A view-initiated call may carry `_meta.progressToken`. The host does not forward that token upstream: it mints one of its own, maps it back, and rewrites each `notifications/progress` into the view's token before emitting. Minting rather than forwarding keeps two views from colliding on a token either one chose, and a token this host did not mint is dropped rather than correlated to the wrong call.
+A view-initiated call may carry `_meta.progressToken`. The host does not forward that token upstream: it mints one of its own, maps it back, and rewrites each `notifications/progress` into the view's token before emitting. Minting keeps two views from colliding on a token, and an unminted token is dropped.
 
 Wire it in two places, because the sink belongs to the session and the mapping belongs to the host:
 
@@ -74,7 +72,7 @@ sess, err := mcpclient.ConnectWith(ctx, server,
 host.Session = sess
 ```
 
-**`Emit` is called from the SDK's own goroutine**, so it must be safe for concurrent use. A handler that appends to a slice without a lock is a data race, and a tool that returns the instant it reports progress will race the frame it just sent.
+**`Emit` is called from the SDK's own goroutine**, so it must be safe for concurrent use. `Page.Emit` is.
 
 ## Four ways this fails silently
 
@@ -85,15 +83,28 @@ Each of these produces no error frame and no console warning: a widget that rend
 3. **`hostCapabilities.serverTools` is load-bearing.** Omit it and the view will not send `tools/call` at all.
 4. **`postMessage` is structured clone, not JSON**, so a key holding an empty value survives the hop. A reply carrying `error` beside a valid `result` reads as a failure, and the widget renders `Error` while receiving correct data. `Reply` has unexported members and three constructors, so both cannot be set.
 
-Field-level detail and the frame log they came from: inbox#505 comments 82102 and 82130. The contract itself was read from `spec.types.d.ts` in `@modelcontextprotocol/ext-apps`, not inferred from behavior.
+Source: inbox#505 comments 82102 and 82130, and `spec.types.d.ts` in `@modelcontextprotocol/ext-apps`.
 
-## What umbra ships, and what it does not
+## The host page
 
-`Host` is transport-free: a caller reads a frame from wherever it arrives and hands the bytes to `Handle`. umbra ships no presenter, no iframe, and no HTML page.
+`Page` serves the two frames the spec's topology wants, embedded with `go:embed`, with no new `go.mod` require. umbra binds no listener and launches no browser: the consumer mounts `HostHandler` and `SandboxHandler` on two origins and names both.
 
-That leaves the **isolation-versus-automation** decision with the consumer, and it is a real one. Serving the host page over `http://` lets the iframe run under `sandbox="allow-scripts"` alone, which is what the spec's model wants. The cost is that an agent's accessibility tree stops at `Iframe [ref=e1]`, so verifying a widget falls back to pixels. Under `allow-same-origin` it read `button "Start" [ref=e2]`. **Take the isolation.** `allow-same-origin` on a page holding the bridge gives untrusted remote HTML the host's origin, and a verification convenience is not worth it.
+```go
+page := &mcpapps.Page{Host: host, View: html, Sources: sources,
+    HostOrigin: "http://127.0.0.1:8080", SandboxOrigin: "http://127.0.0.1:8081"}
+if err := page.Validate(); err != nil { /* equal origins are refused */ }
+host.Emit = page.Emit
+```
 
-`ui/message`, `ui/update-model-context`, `ui/request-display-mode`, and `ui/resource-teardown` are unimplemented and undeclared: a view asking for one gets `-32601`. Each needs a host with a model turn or a layout to change, which this one does not have.
+- **Two origins, enforced.** The view runs in an inner `srcdoc` frame under `allow-scripts allow-same-origin`, which the spec requires, so it holds the sandbox's origin. With one origin that would be the host's. `Validate` refuses equal origins, so separation is a precondition rather than advice.
+- **The page relays and decides nothing.** Each frame goes to `Host.Handle` and each reply comes back as the host built it, so a refusal is the host's. `Log` gets every frame and reply, and a refused call is a line rather than an inference.
+- **The policy is the sandbox page's header.** `CSP` builds it from `Sources` and the inner frame inherits it. The page adds `frame-ancestors` for the host and a `report-uri` to its own collector.
+- **A violation is the browser's report.** A view cannot suppress it, and `Log` records it. Chrome 159 honoured `report-uri`, and `report-to` delivered nothing in 80 seconds, so the header uses `report-uri`. A view allowed its own origin can post there too, so a report is evidence, not authority.
+- **`/frame` is a localhost POST target**, so it needs the host's exact `Origin`, `application/json`, and the mounted `Host` header.
+
+`page_browser_test.go` runs a hostile view in a real browser and skips where none is installed.
+
+`ui/message`, `ui/update-model-context`, `ui/request-display-mode`, and `ui/resource-teardown` are unimplemented and undeclared: a view asking for one gets `-32601`. Each needs a model turn or a layout this host lacks.
 
 ## See also
 

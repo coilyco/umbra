@@ -3167,9 +3167,10 @@ type CSPSources struct {
 	Frame   []string
 	BaseURI []string
 
-	// Report names a collector path for violation reports. It is umbra's
-	// addition rather than the spec's, and it grants nothing.
-	Report string
+	// Report names a collector path for violation reports, and Ancestor the one
+	// origin allowed to frame the page. Both are umbra's, and neither grants.
+	Report   string
+	Ancestor string
 }
     CSPSources are the domains a view declared, one field per directive family
     the spec's `csp` object carries. See docs/mcpapps.md.
@@ -3188,6 +3189,15 @@ type DownloadItem struct {
 }
     DownloadItem is one entry of a ui/download-file request, a link the host
     fetches or an inline resource. URI addresses both, and is what is gated.
+
+type Entry struct {
+	Kind   string
+	Method string
+	Detail string
+}
+    Entry is one line of a Page's log. Kind is "frame" for what a view sent,
+    "reply" for what the host answered, and "violation" for a report the browser
+    sent.
 
 type Frame struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -3259,6 +3269,49 @@ type Implementation struct {
 	Version string `json:"version,omitempty"`
 }
     Implementation names a party to the handshake, matching MCP's own shape.
+
+type Page struct {
+	// Host answers every frame the view sends, so the page adds no policy of
+	// its own: a frame the host refuses is refused here.
+	Host *Host
+
+	// View is the HTML of the resource the view renders.
+	View []byte
+
+	// Sources are the domains the view declared. Report and Ancestor are set
+	// by the page, since the collector and the embedding origin are its own.
+	Sources CSPSources
+
+	// HostOrigin and SandboxOrigin are the two origins the handlers are
+	// mounted on, as scheme://host[:port]. Validate refuses equal ones.
+	HostOrigin    string
+	SandboxOrigin string
+
+	// Log receives every frame, reply, and violation report. nil drops them.
+	Log func(Entry)
+
+	// Has unexported fields.
+}
+    Page serves the two frames an MCP App needs, a host page and a sandbox
+    page on a second origin. umbra binds no listener: the consumer mounts each.
+    docs/mcpapps.md.
+
+func (p *Page) Emit(r Reply)
+    Emit delivers an unsolicited frame to the view and is wired as Host.Emit.
+    A subscriber that stopped reading loses the frame, and the loss is logged.
+
+func (p *Page) HostHandler() http.Handler
+    HostHandler serves the host page and the endpoints it talks to. Mount it at
+    HostOrigin.
+
+func (p *Page) SandboxHandler() http.Handler
+    SandboxHandler serves the sandbox page and the violation collector,
+    mounted at SandboxOrigin. The page's CSP header is inherited by the inner
+    view frame.
+
+func (p *Page) Validate() error
+    Validate refuses a Page whose origins are missing, malformed, or equal,
+    since with one origin the view would hold the host's own.
 
 type Policy interface {
 	// Tools is the surface the view may see and call: deny by absence, the
