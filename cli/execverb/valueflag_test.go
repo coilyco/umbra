@@ -42,3 +42,28 @@ func TestFlagSelectorGuardsStayUnaffected(t *testing.T) {
 		t.Fatalf("a flag selector reads argv directly and needs no declaration: %v", err)
 	}
 }
+
+// A bare "--" is a terminator with no value, so a grant that pins the command
+// after it can allow it beside argN guards (agentic-os kubectl exec, COI-111).
+func TestArgNGuardBesideTerminatorBuildsAndSkipsIt(t *testing.T) {
+	g := Grant{
+		Subcommand: []string{"exec"},
+		AllowFlags: []string{"--", "--namespace"},
+		ValueFlags: []string{"--namespace"},
+		Whens:      []WhenClause{{Selector: "arg1", Patterns: []string{"touch"}}},
+	}
+	if err := g.validateShape(); err != nil {
+		t.Fatalf("an allowed terminator needs no declaration: %v", err)
+	}
+	argv := []string{"pod", "--namespace", "ns", "--", "touch", "/x"}
+	if got := positionals(argv, "--namespace"); len(got) != 3 || got[1] != "touch" {
+		t.Fatalf("the terminator must not hide the command; got %v", got)
+	}
+	if err := checkFlagPolicy(argv, g); err != nil {
+		t.Fatalf("an allowed terminator was refused: %v", err)
+	}
+	g.AllowFlags = []string{"--namespace"}
+	if err := checkFlagPolicy(argv, g); err == nil {
+		t.Fatal("a terminator the grant did not allow must stay refused")
+	}
+}
