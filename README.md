@@ -1,8 +1,8 @@
 # umbra
 
-occlusion for agent CLIs, APIs, and MCP servers
+occlusion for agent CLIs, APIs, and MCP servers. Declare what an agent may run, and everything you did not name stays unreachable.
 
-![umbra - occlusion for agent CLIs and APIs](assets/banner/umbra.jpg)
+![umbra - occlusion for agent CLIs, APIs, and MCP servers](assets/banner/umbra.jpg)
 
 Occlusion is the idea. umbra is a least-privilege boundary between an agent and
 the host system, and what you did not declare does not get through. The boundary
@@ -12,7 +12,6 @@ policy is yours, and umbra enforces it around CLIs (`cli/`, subprocess exec),
 APIs (`http/`, outbound requests), and MCP servers, where the tools an upstream
 advertises are pruned to the `can call` grants you wrote. To guard an MCP server
 with no Go, start at [guides/mcpverb-cli.md](guides/mcpverb-cli.md).
-
 It validates argv before `execve`, prunes every
 upstream surface to what was granted, and appends every call to a rotating JSONL
 audit log. A public exit-code taxonomy separates a policy refusal from a tool
