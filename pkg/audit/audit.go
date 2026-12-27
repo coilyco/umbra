@@ -98,8 +98,26 @@ type ProfileDecision struct {
 	Allowed    bool       `json:"allowed"`
 	Profile    string     `json:"profile,omitempty"`
 	Source     string     `json:"source,omitempty"`
-	Coordinate Coordinate `json:"coordinate"`
+	Coordinate Coordinate `json:"declared_coordinate"`
 	Reason     string     `json:"reason,omitempty"`
+}
+
+// UnmarshalJSON reads rows written before the key was renamed from
+// "coordinate". A row holding both keys keeps declared_coordinate.
+func (p *ProfileDecision) UnmarshalJSON(data []byte) error {
+	type profileDecision ProfileDecision
+	var wire struct {
+		profileDecision
+		LegacyCoordinate *Coordinate `json:"coordinate"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	*p = ProfileDecision(wire.profileDecision)
+	if p.Coordinate == (Coordinate{}) && wire.LegacyCoordinate != nil {
+		p.Coordinate = *wire.LegacyCoordinate
+	}
+	return nil
 }
 
 // Coordinate mirrors umbra/profile.Coordinate as a JSON-stable
