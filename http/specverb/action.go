@@ -74,9 +74,14 @@ type actionDescriptor struct {
 // isMount reports whether ad shadows a leaf path (the `action <verb> <resource>` form).
 func (ad actionDescriptor) isMount() bool { return ad.MountResource != "" }
 
-// leafOp recovers the HTTP opDescriptor from an engine leaf. specverb only ever
-// resolves opDescriptor leaves, so the assertion cannot fail on a built tree.
-func leafOp(l stepflow.Leaf) opDescriptor { return l.(opDescriptor) }
+// leafOp recovers the HTTP opDescriptor from an engine leaf, or the display view of
+// a fetch leaf. specverb resolves only those two, so the assertion cannot fail.
+func leafOp(l stepflow.Leaf) opDescriptor {
+	if f, ok := l.(fetchLeaf); ok {
+		return f.op()
+	}
+	return l.(opDescriptor)
+}
 
 // isCall reports whether ad is a multi-call action (vs a poll).
 func (ad actionDescriptor) isCall() bool { return len(ad.Calls) > 0 }

@@ -60,6 +60,9 @@ func resolveCallAction(spec *spec, gf *guardfile.Guardfile, granted map[grantKey
 // resolveCallStep resolves one call step and validates its args. bound is the
 // prior steps' `as` set.
 func resolveCallStep(spec *spec, gf *guardfile.Guardfile, granted map[grantKey]guardfile.Grant, action string, i int, call guardfile.Call, inputNames, bound map[string]bool) (stepflow.Step, error) {
+	if _, isGrant := granted[grantKey{Verb: call.Verb, Resource: call.Resource}]; !isGrant && call.Verb == fetchGroup {
+		return resolveFetchStep(gf, action, fmt.Sprintf("call %d", i+1), call, inputNames, bound)
+	}
 	leaf, err := resolveGrantedLeaf(spec, gf, granted, action, fmt.Sprintf("call %d", i+1), call.Verb, call.Resource)
 	if err != nil {
 		return stepflow.Step{}, err

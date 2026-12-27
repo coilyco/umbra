@@ -1103,15 +1103,25 @@ func parseFetch(n *kdl.Node) (Fetch, error) {
 		return Fetch{}, fmt.Errorf("guardfile: fetch %q: `method` is required", name)
 	case f.Path == "":
 		return Fetch{}, fmt.Errorf("guardfile: fetch %q: `path` is required", name)
-	case f.Output == "":
-		return Fetch{}, fmt.Errorf("guardfile: fetch %q: `output` is required (use `output \"raw\"`)", name)
-	case f.Output != "raw":
-		return Fetch{}, fmt.Errorf("guardfile: fetch %q: unsupported output %q (want raw; fail-closed)", name, f.Output)
+	}
+	if err := checkFetchOutput(name, f.Output); err != nil {
+		return Fetch{}, err
 	}
 	if err := validateFetchTemplates(&f); err != nil {
 		return Fetch{}, err
 	}
 	return f, nil
+}
+
+// checkFetchOutput requires `output` and limits it to the two declared shapes.
+func checkFetchOutput(name, output string) error {
+	switch output {
+	case "raw", "json":
+		return nil
+	case "":
+		return fmt.Errorf("guardfile: fetch %q: `output` is required (use `output \"raw\"` or `output \"json\"`)", name)
+	}
+	return fmt.Errorf("guardfile: fetch %q: unsupported output %q (want raw or json; fail-closed)", name, output)
 }
 
 func applyFetchChild(f *Fetch, c *kdl.Node) error {
