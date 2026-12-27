@@ -23,6 +23,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: ${{ github.ref == 'refs/heads/main' }}
       - name: go vet
         run: go vet ./...
       - name: go build
@@ -50,6 +51,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: ${{ github.ref == 'refs/heads/main' }}
       - uses: coilyco/.github/actions/setup-ci@b975f9dbb2a7c7dd7315f4b53dd3212c9b1e2685
         with:
           tools: golangci-lint
@@ -70,6 +72,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: stable
+          cache: ${{ github.ref == 'refs/heads/main' }}
       - name: govulncheck
         run: bash scripts/ci/govulncheck.sh
       - name: Alert Sentry on main failure

@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: stable
-          cache: true
+          cache: ${{ github.ref == 'refs/heads/main' }}
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
