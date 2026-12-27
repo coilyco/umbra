@@ -51,6 +51,27 @@ Run these from `demos/`.
 4. `just render <slug>` verifies, then records the clip. Open `last.png` and look.
 5. `just sheet` writes `.render/index.html`, the page a reviewer approves from.
 
+## Minting the backlog in parallel
+
+The backlog mints as one agent per slug, so the only human step is the sheet.
+
+1. **Assign slugs by name.** The coordinator runs `just status` and hands each
+   `queued` slug to one agent. `just next` always prints the first queued slug, so
+   parallel agents calling it would all pick the same one.
+2. **One worktree per agent.** Verify builds umbra into `.render/bin/umbra` and writes
+   `.render/<slug>/`, so two agents sharing a checkout race on that binary. Each
+   agent works on its own branch, in its own worktree, from current `main`.
+3. **Each agent mints its slug** with the steps under Minting one, through
+   `just render <slug>`, and checks that its tool is on `PATH` first. It commits
+   only `demos/<slug>/` with `state minted`, opens a pull request, and merges it
+   once it is green. `.render/` stays ignored.
+4. **A slug that will not verify** stays queued. The agent files why on the tracker,
+   naming the step and the output verify printed, and commits nothing.
+5. **The coordinator builds the sheet.** After the merges, on one clean `main`
+   checkout, `just render --all` then `just sheet` writes `.render/index.html`. The
+   reviewer approves or bounces each card there. Moving a demo past `minted` stays
+   the reviewer's, so no agent edits `state`.
+
 ## One policy, three formats
 
 Verify installs the policy once per format and runs every step against each. It fails
