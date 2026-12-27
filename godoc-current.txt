@@ -2547,11 +2547,15 @@ type ProfileDecision struct {
 	Allowed    bool       `json:"allowed"`
 	Profile    string     `json:"profile,omitempty"`
 	Source     string     `json:"source,omitempty"`
-	Coordinate Coordinate `json:"coordinate"`
+	Coordinate Coordinate `json:"declared_coordinate"`
 	Reason     string     `json:"reason,omitempty"`
 }
     ProfileDecision is the structured outcome of a per-session lockdown-profile
     evaluation. Allowed=false plus a non-nil verb.Spec
+
+func (p *ProfileDecision) UnmarshalJSON(data []byte) error
+    UnmarshalJSON reads rows written before the key was renamed from
+    "coordinate". A row holding both keys keeps declared_coordinate.
 
 type Record struct {
 	// ID is a UUID v7 (time-ordered) populated on Append if unset. The
