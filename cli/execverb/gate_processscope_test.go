@@ -257,8 +257,12 @@ func TestBuildProcessScopeFailsClosed(t *testing.T) {
 			t.Errorf("%+v built", gs)
 		}
 	}
-	if _, err := buildProcessScope(GateSpec{Name: gateProcessScope, Options: map[string][]string{
-		"style": {"pkill"}, "session-env": {"AOS_NATIVE_SESSION"}, "reason": {"r"}}}); err != nil {
+	gate, err := buildProcessScope(GateSpec{Name: gateProcessScope, Options: map[string][]string{
+		"style": {"pkill"}, "session-env": {"AOS_NATIVE_SESSION"}, "reason": {"r"}}})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if err := gate([]string{"--help"}); err != nil {
+		t.Fatalf("the built gate refused help: %v", err)
 	}
 }
