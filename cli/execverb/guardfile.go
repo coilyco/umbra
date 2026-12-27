@@ -769,7 +769,8 @@ func (g Grant) validatePositionalSelectors() error {
 		declared[f] = true
 	}
 	for _, f := range g.AllowFlags {
-		if !strings.HasPrefix(f, "--") || valueFlags[f] || declared[f] {
+		// A bare "--" ends the flags and takes no value, so it has no arity to guess.
+		if !strings.HasPrefix(f, "--") || f == "--" || valueFlags[f] || declared[f] {
 			continue
 		}
 		return fmt.Errorf(
