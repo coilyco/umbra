@@ -31,6 +31,7 @@ demo git-read-only {
 }
 ```
 
+* `transport` - `exec` (the default), `spec`, or `mcp`: [dialects](guardfile-formats.md#demos-by-dialect).
 * `state` - `minted`, `approved`, `bounced`, or `published`. Only a human moves it
   past `minted`.
 * `formats` - the [guardfile formats](guardfile-formats.md) the policy ships in, all

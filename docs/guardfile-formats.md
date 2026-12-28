@@ -52,3 +52,27 @@ wrap:
 - **mcp keys** - under `wrap`: `mcp` (`transport`, then `url`, `auth`, or `command`, `argv`, `env`). A grant is `{verb: call, resource: <tool>}` with `name`, `destructive`, `allow`, `deny`, `post_call` (`field`, `matches`) and `widget` (`can`, `cannot`, `never` grants). A top-level `mcp_upstream` takes `name`, `url`, `transport`, `annotation_coverage`, `auth` and `can` (tool names).
 - **action** - under `wrap`, a list. Each has `name` (or `verb`, `resource`), `describe`, `input` (`name`, `positional` or `flag`, `required`, `array`, `help`, `default`, `matches` of `globs`, `message`), `call`, `poll` and `collect` (lists of `verb`, `resource`, `args`, then the step's own keys), `fail_when`, `reject_empty`, `read_back` (`expr`, `message`), `must_refuse` and `must_admit` (`label`, `input` as name to value, `stdout`, `stderr`, `exit`, `body`).
 - **Not covered** - `fetch`, `graphql`, `sql`, `proxy`, `only pass`, `never pass`, `allow` and its wrap-level `when`, `allow-operand`, `allow-metacharacters` on a grant, and a grant's `must-refuse` and `must-admit` keep KDL. Use `kdl` for them.
+
+## Demos by dialect
+
+A [demo](demos.md) names its dialect with `transport` in `demo.kdl`.
+
+`exec` is the demo of a real tool shadowed by a replacement, such as `git`. Verify
+locks the guardfile, runs `umbra install`, and the shim answers to the tool's name.
+
+`spec` and `mcp` demos are a binary of their own. Their `wrap` names the demo's
+`tool` as its command (`wrap demo ops things` for `tool demo`), and verify runs
+`umbra build` into the shim directory, because `install` refuses a guardfile that
+declares no `replace`. A step then runs `demo ops things ...`.
+
+* **`spec`** - keep the vendored spec beside the guardfile in `.umbra/` and name it
+  with `spec`. Verify copies every file in `.umbra/` except the other formats'
+  guardfiles, so `lock` reads the spec rather than fetching the upstream's. A
+  spec that is missing falls back to the network.
+* **`mcp`** - `lock` runs `tools/list` against the upstream, so a demo needs one
+  reachable while it verifies. A stdio command on `PATH` works. The harness's own
+  test builds a small fixture server from `demos/mint/testdata/mcpfixture`.
+
+Steps that a guardfile refuses need no upstream at run time, so a refusal demo
+verifies offline. A step that reaches the upstream needs it live. Run the
+transport tests with `go test ./...` from `demos/`.
