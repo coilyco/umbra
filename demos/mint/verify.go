@@ -149,22 +149,18 @@ func (w workspace) runFormat(demosRoot, bin string, d *Demo, format string) ([]S
 	return out, nil
 }
 
-// prepare locks and installs the policy in one format, then builds its fixture.
+// prepare locks the policy in one format, puts its binary on the shim path, then
+// builds the fixture. Files beside the guardfile ride along: lock reads them.
 func (w workspace) prepare(demosRoot, bin string, d *Demo, format string) error {
 	for _, k := range []string{"build/.umbra", "shims", "fixture", "home"} {
 		if err := os.MkdirAll(w.dir(k, format), 0o755); err != nil {
 			return err
 		}
 	}
-	src, err := os.ReadFile(d.Guardfile(format))
-	if err != nil {
+	if err := copyProjectFiles(d, format, w.dir("build/.umbra", format)); err != nil {
 		return err
 	}
-	// Only this format's file, or discovery would see three members for one tool.
-	if err := os.WriteFile(filepath.Join(w.dir("build/.umbra", format), filepath.Base(d.Guardfile(format))), src, 0o644); err != nil {
-		return err
-	}
-	for _, args := range [][]string{{"lock", "--umbra-replace", filepath.Dir(demosRoot)}, {"install", "--shim-dir", w.dir("shims", format)}} {
+	for _, args := range w.umbraArgs(demosRoot, d, format) {
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = w.dir("build", format)
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -172,12 +168,63 @@ func (w workspace) prepare(demosRoot, bin string, d *Demo, format string) error 
 		}
 	}
 	if _, err := os.Stat(filepath.Join(w.dir("shims", format), d.Tool)); err != nil {
-		return fmt.Errorf("%s (%s): umbra installed no %q shim; does the guardfile wrap `exec %s` with `replace`?", d.Slug, format, d.Tool, d.Tool)
+		return fmt.Errorf("%s (%s): umbra left no %q binary on the shim path; %s", d.Slug, format, d.Tool, d.missingBinaryHint())
 	}
 	if err := w.setup(d, format); err != nil {
 		return err
 	}
 	return w.writeEnv(format, d.Env)
+}
+
+// umbraArgs is the lock, then the step that places the binary. install refuses
+// a guardfile with no `replace`, so spec and mcp are built into the shims.
+func (w workspace) umbraArgs(demosRoot string, d *Demo, format string) [][]string {
+	lock := []string{"lock", "--umbra-replace", filepath.Dir(demosRoot)}
+	if d.Transport == "exec" {
+		return [][]string{lock, {"install", "--shim-dir", w.dir("shims", format)}}
+	}
+	return [][]string{lock, {"build", "--out", filepath.Join(w.dir("shims", format), d.Tool)}}
+}
+
+func (d *Demo) missingBinaryHint() string {
+	if d.Transport == "exec" {
+		return "does the guardfile wrap `exec " + d.Tool + "` with `replace`?"
+	}
+	return "does the guardfile's `wrap` name " + d.Tool + " as its command?"
+}
+
+// copyProjectFiles copies the demo's .umbra files into the build project, minus
+// the other formats' guardfiles, which discovery would count as extra members.
+func copyProjectFiles(d *Demo, format, dst string) error {
+	src := filepath.Join(d.Dir, ".umbra")
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !e.Type().IsRegular() || d.isOtherFormat(e.Name(), format) {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(src, e.Name()))
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dst, e.Name()), b, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// isOtherFormat reports whether name is the demo's guardfile in a format other
+// than the one being installed.
+func (d *Demo) isOtherFormat(name, format string) bool {
+	for _, f := range allFormats {
+		if f != format && name == filepath.Base(d.Guardfile(f)) {
+			return true
+		}
+	}
+	return false
 }
 
 // check holds the filmed format's transcript to the manifest and the frame.

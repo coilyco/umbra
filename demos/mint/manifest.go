@@ -14,6 +14,10 @@ import (
 // it is the only transition the harness never makes on its own.
 var states = []string{"minted", "approved", "bounced", "published"}
 
+// transports are the guardfile dialects. exec shadows a real tool, while spec
+// and mcp make a binary of their own, see docs/guardfile-formats.md.
+var transports = []string{"exec", "spec", "mcp"}
+
 // allFormats are the guardfile syntaxes umbra reads. A demo ships its policy
 // in each one, and verify proves they refuse identically.
 var allFormats = []string{"kdl", "yaml", "toml"}
@@ -21,16 +25,18 @@ var allFormats = []string{"kdl", "yaml", "toml"}
 // Demo is one parsed demo.kdl. Every field is structured on purpose: the only
 // strings a manifest carries are commands, file bodies and expected substrings.
 type Demo struct {
-	Slug    string
-	Dir     string
-	Tool    string
-	State   string
-	Cols    int
-	Rows    int
-	Formats []string // the first is the one filmed
-	Setup   []SetupAction
-	Steps   []Step
-	Env     []string // extra `export` lines, e.g. GOPROXY=off for an offline corpus
+	Slug string
+	Dir  string
+	Tool string
+	// Transport is the guardfile dialect: exec (the default), spec, or mcp.
+	Transport string
+	State     string
+	Cols      int
+	Rows      int
+	Formats   []string // the first is the one filmed
+	Setup     []SetupAction
+	Steps     []Step
+	Env       []string // extra `export` lines, e.g. GOPROXY=off for an offline corpus
 }
 
 // Guardfile is the demo's policy in one format.
@@ -71,7 +77,7 @@ func loadDemo(dir string) (*Demo, error) {
 	if root == nil || len(root.Arguments()) != 1 {
 		return nil, fmt.Errorf("%s: needs exactly one top-level `demo <slug>` node", dir)
 	}
-	d := &Demo{Slug: root.Arg(0).String(), Dir: dir, Cols: 80, Rows: 16, Formats: allFormats}
+	d := &Demo{Slug: root.Arg(0).String(), Dir: dir, Transport: "exec", Cols: 80, Rows: 16, Formats: allFormats}
 	if d.Slug != filepath.Base(dir) {
 		return nil, fmt.Errorf("%s: demo slug %q must match its directory", dir, d.Slug)
 	}
@@ -87,6 +93,8 @@ func (d *Demo) apply(n *kdl.Node) error {
 	switch n.Name() {
 	case "tool":
 		d.Tool = n.Arg(0).String()
+	case "transport":
+		d.Transport = n.Arg(0).String()
 	case "state":
 		d.State = n.Arg(0).String()
 	case "formats":
@@ -132,7 +140,7 @@ func (d *Demo) apply(n *kdl.Node) error {
 		}
 		d.Steps = append(d.Steps, Step{Cmd: n.Arg(0).String(), Exit: n.Prop("exit").Int(), Shows: n.Prop("shows").String()})
 	default:
-		return fmt.Errorf("unknown node %q (tool, state, formats, frame, setup, step)", n.Name())
+		return fmt.Errorf("unknown node %q (tool, transport, state, formats, frame, setup, step)", n.Name())
 	}
 	return nil
 }
@@ -140,6 +148,9 @@ func (d *Demo) apply(n *kdl.Node) error {
 func (d *Demo) validate() error {
 	if d.Tool == "" {
 		return fmt.Errorf("%s: missing `tool`", d.Slug)
+	}
+	if !contains(transports, d.Transport) {
+		return fmt.Errorf("%s: transport %q is not one of %s", d.Slug, d.Transport, strings.Join(transports, ", "))
 	}
 	if !contains(states, d.State) {
 		return fmt.Errorf("%s: state %q is not one of %s", d.Slug, d.State, strings.Join(states, ", "))
