@@ -54,7 +54,7 @@ func TestSpanCarriesTheVerbAndOmitsUnsetFields(t *testing.T) {
 	if s.Name != "git.commit" {
 		t.Errorf("name = %q, want the dotted verb path", s.Name)
 	}
-	for _, key := range []string{audit.AttrSessionID, audit.AttrRepoRoot, audit.AttrCacheStatus, audit.AttrPolicySkip, audit.AttrEgressHosts, audit.AttrKind} {
+	for _, key := range []string{audit.AttrSessionID, audit.AttrRepoRoot, audit.AttrRepoRootErr, audit.AttrCacheStatus, audit.AttrPolicySkip, audit.AttrEgressHosts, audit.AttrKind} {
 		if _, ok := s.Attributes[key]; ok {
 			t.Errorf("unset field %s must be omitted, not emitted empty", key)
 		}
@@ -105,5 +105,14 @@ func TestRefusalCarriesAGuardRuleAndAnAllowedCallDoesNot(t *testing.T) {
 	}
 	if _, set := (audit.Record{Verb: "aws.ssm.get-parameter"}).SpanOf().Attributes[audit.AttrGuardRule]; set {
 		t.Error("an allowed call must not carry guard.rule")
+	}
+}
+
+// COI-1315: an unresolvable repo root is visible on the span, apart from the
+// empty root a cwd outside any repository leaves.
+func TestSpanCarriesAnUnresolvableRepoRoot(t *testing.T) {
+	s := audit.Record{Verb: "git.status", RepoRootError: "lstat /x/.git: permission denied"}.SpanOf()
+	if s.Attributes[audit.AttrRepoRootErr] != "lstat /x/.git: permission denied" {
+		t.Errorf("repo_root_error = %v, want the resolution failure", s.Attributes[audit.AttrRepoRootErr])
 	}
 }

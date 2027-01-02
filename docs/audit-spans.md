@@ -72,9 +72,11 @@ while every refusal is happening. Filter on `umbra.refused` instead.
 
 `umbra.verb`, `umbra.decision`, `umbra.outcome`, `umbra.exit_code`,
 `umbra.kind`, `umbra.refused`, and, when set, `umbra.session_id`,
-`umbra.repo_root`, `umbra.cache`, `umbra.policy_skipped`,
+`umbra.repo_root`, `umbra.repo_root_error`, `umbra.cache`, `umbra.policy_skipped`,
 `umbra.egress_host_count`. Unset fields are omitted rather than emitted empty,
-so a backend does not index a column of blanks.
+so a backend does not index a column of blanks. An absent `umbra.repo_root`
+with no `umbra.repo_root_error` means the cwd was outside a repository. With an
+error it means the root is unknown.
 
 A refusal also carries `guard.rule`, the refused verb's dotted path, and never a
 blank one. The sink adds `guard.layer`, the binary's service name, unless the

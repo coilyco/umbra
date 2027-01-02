@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -267,6 +268,57 @@ func TestWrap_IDOverridePinsAuditRowID(t *testing.T) {
 	if records[0].ID != pinned {
 		t.Errorf("ID = %q, want %q", records[0].ID, pinned)
 	}
+}
+
+// COI-1315: a cwd outside any repository and a cwd that cannot be resolved both
+// leave repo_root empty, so only repo_root_error says which one the row is.
+func TestWrap_RepoRootErrorSeparatesUnresolvableFromOutsideARepo(t *testing.T) {
+	spec := verb.Spec{
+		Name:   "test.repo-root",
+		Action: func(_ context.Context, _ *cli.Command) error { return nil },
+	}
+	read := func(w *audit.Writer) audit.Record {
+		t.Helper()
+		b, err := os.ReadFile(w.Path)
+		if err != nil {
+			t.Fatalf("read audit: %v", err)
+		}
+		records, err := audit.ReadAll(bytes.NewReader(b))
+		if err != nil || len(records) != 1 {
+			t.Fatalf("parse: %d records, err=%v", len(records), err)
+		}
+		return records[0]
+	}
+
+	t.Run("outside a repository", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		w := newTestWriter(t)
+		if err := runWrapped(t, spec, w); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		if rec := read(w); rec.RepoRoot != "" || rec.RepoRootError != "" {
+			t.Errorf("got root %q, error %q, want both empty outside a repository", rec.RepoRoot, rec.RepoRootError)
+		}
+	})
+
+	t.Run("cwd removed", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("a directory in use as cwd cannot be removed on Windows")
+		}
+		gone := t.TempDir()
+		t.Chdir(gone)
+		if err := os.Remove(gone); err != nil {
+			t.Fatalf("remove cwd: %v", err)
+		}
+		w := newTestWriter(t)
+		if err := runWrapped(t, spec, w); err != nil {
+			t.Fatalf("run: %v", err)
+		}
+		rec := read(w)
+		if rec.RepoRoot != "" || rec.RepoRootError == "" {
+			t.Errorf("got root %q, error %q, want an empty root with the resolution error", rec.RepoRoot, rec.RepoRootError)
+		}
+	})
 }
 
 // runWrapped invokes the wrapped action in a way that mimics urfave/cli's
