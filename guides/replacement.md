@@ -159,9 +159,11 @@ failure that is indistinguishable from a normal value cannot be caught by a
 test.
 
 Resolution now walks the filesystem, so nothing on PATH can intercept it. The
-interception is fixed. The property that let it go unnoticed for as long as it
-did is still there by design, so the next cause of an unresolvable root will
-also fail quietly. That is the shape worth remembering rather than the instance.
+interception is fixed. An unresolvable root no longer looks like a normal one
+either: the audit row carries `repo_root_error` beside the empty `repo_root`,
+so a cwd outside a repository (no error) and a root that could not be resolved
+(an error) are different rows. That is the shape worth remembering rather than
+the instance.
 
 So install a replacement onto a directory you control and put it on PATH
 deliberately, for a shell or a session or a container, rather than into a login

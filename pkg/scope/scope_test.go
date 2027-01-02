@@ -102,3 +102,46 @@ func TestRepoRoot_TreatsAGitFileAsAToplevel(t *testing.T) {
 		t.Errorf("got %q, want %q", got, resolved)
 	}
 }
+
+// COI-1315: outside a repository and an unresolvable root both yield "", and
+// only the error tells them apart.
+func TestResolveRepoRoot_OutsideRepoIsNotAnError(t *testing.T) {
+	root, err := scope.ResolveRepoRoot(t.TempDir())
+	if root != "" || err != nil {
+		t.Errorf("got (%q, %v), want (\"\", nil) for a cwd outside any repo", root, err)
+	}
+}
+
+func TestResolveRepoRoot_EmptyCWDIsAnError(t *testing.T) {
+	if root, err := scope.ResolveRepoRoot(""); root != "" || err == nil {
+		t.Errorf("got (%q, %v), want an error for an empty cwd", root, err)
+	}
+}
+
+func TestResolveRepoRoot_UnreadableGitEntryIsAnError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every directory, so the permission failure cannot be staged")
+	}
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "locked")
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	inner := filepath.Join(sub, "inner")
+	if err := os.Mkdir(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Remove search permission on sub: Lstat of sub/inner/.git is refused
+	// rather than reported absent.
+	if err := os.Chmod(sub, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(sub, 0o755) })
+	root, err := scope.ResolveRepoRoot(inner)
+	if err == nil {
+		t.Errorf("got (%q, nil), want an error when .git cannot be examined", root)
+	}
+}

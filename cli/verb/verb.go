@@ -137,10 +137,18 @@ func Wrap(spec Spec, writer *audit.Writer) cli.ActionFunc {
 	}
 }
 
-// buildBaseRecord composes the per-invocation Record that writer.Wrap fills
-// in with Decision/ExitCode/DurationMS. Stamps RepoRoot best-effort from cwd.
+// buildBaseRecord composes the per-invocation Record that Wrap fills in.
+// RepoRootError is set when the root is unknown, as opposed to outside a repo.
 func buildBaseRecord(spec Spec, argv []string) audit.Record {
-	cwd := scope.CWD()
+	cwd, rootErr := os.Getwd()
+	root := ""
+	if rootErr == nil {
+		root, rootErr = scope.ResolveRepoRoot(cwd)
+	}
+	rootFailure := ""
+	if rootErr != nil {
+		rootFailure = rootErr.Error()
+	}
 	invokeCWD := ""
 	if spec.ResolveInvokeCWD != nil {
 		invokeCWD = spec.ResolveInvokeCWD()
@@ -150,7 +158,8 @@ func buildBaseRecord(spec Spec, argv []string) audit.Record {
 		Verb:            spec.Name,
 		Argv:            argv,
 		PolicySkipped:   spec.StampPolicySkipped,
-		RepoRoot:        scope.RepoRoot(cwd), // forensic-only: where cwd was, "" outside any repo
+		RepoRoot:        root, // forensic-only: where cwd was, "" outside any repo
+		RepoRootError:   rootFailure,
 		CWDSubprocess:   cwd,
 		CWDAtInvocation: invokeCWD,
 	}

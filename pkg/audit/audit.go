@@ -40,6 +40,9 @@ type Record struct {
 	// RepoRoot is git rev-parse --show-toplevel of cwd at invocation time,
 	// or empty if cwd was not inside a git repo. Forensic only: tells the
 	RepoRoot string `json:"repo_root,omitempty"`
+	// RepoRootError is why RepoRoot is unknown. Empty RepoRoot with no error
+	// means cwd was outside a repo (COI-1315).
+	RepoRootError string `json:"repo_root_error,omitempty"`
 	// CWDSubprocess is os.Getwd() captured by buildBaseRecord at the
 	// moment the subprocess saw the world. Differs from CWDAtInvocation
 	CWDSubprocess string `json:"cwd_subprocess,omitempty"`

@@ -19,6 +19,7 @@ const (
 	AttrRefused     = "umbra.refused"
 	AttrSessionID   = "umbra.session_id"
 	AttrRepoRoot    = "umbra.repo_root"
+	AttrRepoRootErr = "umbra.repo_root_error"
 	AttrPolicySkip  = "umbra.policy_skipped"
 	AttrCacheStatus = "umbra.cache"
 	AttrEgressHosts = "umbra.egress_host_count"
@@ -78,6 +79,7 @@ func (r Record) SpanOf() Span {
 	}
 	putIfSet(attrs, AttrSessionID, r.SessionID)
 	putIfSet(attrs, AttrRepoRoot, r.RepoRoot)
+	putIfSet(attrs, AttrRepoRootErr, r.RepoRootError)
 	putIfSet(attrs, AttrCacheStatus, r.Cache)
 	if r.PolicySkipped {
 		attrs[AttrPolicySkip] = true

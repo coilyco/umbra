@@ -2419,6 +2419,7 @@ const (
 	AttrRefused     = "umbra.refused"
 	AttrSessionID   = "umbra.session_id"
 	AttrRepoRoot    = "umbra.repo_root"
+	AttrRepoRootErr = "umbra.repo_root_error"
 	AttrPolicySkip  = "umbra.policy_skipped"
 	AttrCacheStatus = "umbra.cache"
 	AttrEgressHosts = "umbra.egress_host_count"
@@ -2575,6 +2576,9 @@ type Record struct {
 	// RepoRoot is git rev-parse --show-toplevel of cwd at invocation time,
 	// or empty if cwd was not inside a git repo. Forensic only: tells the
 	RepoRoot string `json:"repo_root,omitempty"`
+	// RepoRootError is why RepoRoot is unknown. Empty RepoRoot with no error
+	// means cwd was outside a repo (COI-1315).
+	RepoRootError string `json:"repo_root_error,omitempty"`
 	// CWDSubprocess is os.Getwd() captured by buildBaseRecord at the
 	// moment the subprocess saw the world. Differs from CWDAtInvocation
 	CWDSubprocess string `json:"cwd_subprocess,omitempty"`
@@ -3635,18 +3639,23 @@ func ValidateArgs(args map[string]string) error
 package scope // import "github.com/coilyco/umbra/pkg/scope"
 
 Package scope resolves cwd to its git toplevel for an audit record's RepoRoot.
-Best-effort and forensic-only: outside a repo it yields "".
+Forensic-only: outside a repo it yields "" and a nil error, and a root that
+could not be resolved yields "" and an error.
 
 FUNCTIONS
 
 func CWD() string
-    CWD returns the current working directory or empty on error. Lets callers
-    write scope.RepoRoot(scope.CWD()) without juggling the os.Getwd error.
+    CWD returns the current working directory or empty on error. A caller that
+    must report the error reads os.Getwd itself.
 
 func RepoRoot(cwd string) string
-    RepoRoot returns the git toplevel of cwd, "" outside a repo. It walks the
-    filesystem: a `git` replacement on PATH intercepts `rev-parse`. teable
-    umbra#7343.
+    RepoRoot returns the git toplevel of cwd, "" outside a repo or when
+    the root could not be resolved. Callers that must tell those apart use
+    ResolveRepoRoot.
+
+func ResolveRepoRoot(cwd string) (string, error)
+    ResolveRepoRoot is RepoRoot with an error when the root is unknown, so that
+    outside a repo (nil error) differs from unresolvable (COI-1315). No `git`.
 
 
 ## github.com/coilyco/umbra/pkg/skillgen
